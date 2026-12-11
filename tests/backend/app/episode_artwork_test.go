@@ -31,7 +31,8 @@ func TestScrapePreviewUsesEpisodeMetadataAndSharedArtwork(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	seed("/tv/2/images?include_image_language=zh-CN%2Cen%2Cnull&language=zh-CN", `{"posters":[{"file_path":"/p.png","iso_639_1":"zh","vote_average":8,"vote_count":10}],"backdrops":[{"file_path":"/f.jpg","iso_639_1":null,"vote_average":7}],"logos":[{"file_path":"/l.png","iso_639_1":"en","vote_average":9}]}`)
+	seed("/tv/2/images?language=", `{"posters":[{"file_path":"/p.png","iso_639_1":"zh","vote_average":8,"vote_count":10}],"backdrops":[{"file_path":"/f.jpg","iso_639_1":null,"vote_average":7}],"logos":[{"file_path":"/l.png","iso_639_1":"en","vote_average":9}]}`)
+	seed("/tv/2/season/1/images?language=", `{"posters":[{"file_path":"/s.jpg","iso_639_1":null}]}`)
 	seed("/tv/2/season/1?language=zh-CN", `{"id":321,"season_number":1,"name":"第一季","overview":"季简介","air_date":"2023-02-01","poster_path":"/s.jpg","episodes":[{"id":11,"episode_number":1,"name":"第一集","overview":"第一个故事","air_date":"2023-02-02","still_path":"/e.jpg"},{"id":12,"episode_number":2,"name":"第二集","overview":"第二个故事","air_date":"2023-02-03","still_path":"/e2.jpg"}]}`)
 	f1 := mediaFile(t, a, root, "Show.S01E01.mkv")
 	f2 := mediaFile(t, a, root, "Show.S01E02.mkv")
@@ -79,7 +80,7 @@ func TestScrapePreviewUsesEpisodeMetadataAndSharedArtwork(t *testing.T) {
 		}
 	}
 	if runtime.GOOS == "windows" {
-		if _, err := a.dependencies.Organizer.ScrapeExecute(plan.ID); err == nil {
+		if _, err := a.dependencies.Organizer.ScrapeExecute(organizer.ScrapeExecuteRequest{ID: plan.ID}); err == nil {
 			t.Fatal("Windows scrape executed")
 		}
 	}
@@ -167,7 +168,7 @@ func TestScrapeWorkUnavailableAndSameEpisodeVersions(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	seed("/tv/2/images?include_image_language=zh-CN%2Cen%2Cnull&language=zh-CN", `{"posters":[{"file_path":"/p.jpg","iso_639_1":"en"}],"backdrops":[],"logos":[]}`)
+	seed("/tv/2/images?language=", `{"posters":[{"file_path":"/p.jpg","iso_639_1":"en"}],"backdrops":[],"logos":[]}`)
 	seed("/tv/2/season/1?language=zh-CN", `{"id":99,"season_number":1,"name":"第一季","episodes":[{"id":11,"episode_number":1,"name":"初见山海","overview":"独立简介","air_date":"2023-01-02","still_path":"/still.jpg"}]}`)
 	dir := filepath.Join(root, "target", "Show", "Season 01")
 	if err := os.MkdirAll(dir, 0755); err != nil {

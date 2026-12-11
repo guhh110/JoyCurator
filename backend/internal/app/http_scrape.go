@@ -17,13 +17,11 @@ func scrapeRoutes(a Dependencies, add func(string, endpoint)) {
 		return respond(w, v, e)
 	})
 	add("POST /api/scrape/batches/execute", func(w http.ResponseWriter, r *http.Request) error {
-		var in struct {
-			ID string `json:"id"`
-		}
+		var in organizer.ScrapeExecuteRequest
 		if e := read(r, &in); e != nil {
 			return e
 		}
-		v, e := a.Organizer.ScrapeExecuteBatch(in.ID)
+		v, e := a.Organizer.ScrapeExecuteBatch(in)
 		return respond(w, v, e)
 	})
 	add("GET /api/scrape/works", func(w http.ResponseWriter, r *http.Request) error {
@@ -47,13 +45,11 @@ func scrapeRoutes(a Dependencies, add func(string, endpoint)) {
 		return respond(w, v, e)
 	})
 	add("POST /api/scrape/execute", func(w http.ResponseWriter, r *http.Request) error {
-		var input struct {
-			ID string `json:"id"`
-		}
+		var input organizer.ScrapeExecuteRequest
 		if err := read(r, &input); err != nil {
 			return err
 		}
-		v, e := a.Organizer.ScrapeExecute(input.ID)
+		v, e := a.Organizer.ScrapeExecute(input)
 		return respond(w, v, e)
 	})
 	add("GET /api/scrape/runs", func(w http.ResponseWriter, r *http.Request) error {

@@ -10,6 +10,7 @@ import EliText from '../components/ui/EliText.vue'
 import PageHeader from '../components/ui/PageHeader.vue'
 import QueryState from '../components/ui/QueryState.vue'
 import { useScrape } from '../features/scrape/useScrape'
+import PosterPicker from '../features/scrape/PosterPicker.vue'
 const { content, onlyMissing, skippedArtifacts, query, search, works, cursor, loadingMore, active, selected, expandedSeason, expandedEpisode, stateFilter, fileSearch, preview, artifactSearch, showArtifacts, busy, worksQuery, detail, current, counts, seasons, activeSeasonItems, activeEpisodeItems, hasMultipleVersionsInWork, bulkReady, artifactCounts, filteredArtifacts, stateNames, tabs, fileName, parentName, workTitle, episodeLabel, openWork, closeWork, loadMore, bulk, toggle, prepare, execute } = useScrape()
 const directory = ref(false)
 const directoryWorkspace = ref<InstanceType<typeof AutomaticRecognitionPage> | null>(null)
@@ -116,6 +117,7 @@ watch(preview, async value => {
               <p>{{ preview.targets.length }} 个视频版本 · {{ preview.artifacts.length }} 项文件 · 跳过 {{ preview.skipped.length }} 项 · 预计 {{ bytes(preview.required) }}</p>
             </div>
             <div class="preview-body">
+              <PosterPicker :choices="preview.posters" :busy="busy" />
               <p class="scrape-choice">{{ preview.content === 'nfo' ? '仅 NFO' : preview.content === 'images' ? '仅图片' : 'NFO＋图片' }} · {{ preview.onlyMissing ? '只补缺失' : '覆盖同名产物' }}</p>
               <p v-if="!preview.artifacts.length && !preview.issues.length" class="scrape-choice">{{ preview.skipped.length ? '所选产物均已存在，无需执行。' : '没有可生成的所选产物，无需执行。' }}</p>
               <div class="summary-grid"><div><strong>{{ artifactCounts?.videoNfo }}</strong><span>版本 NFO</span></div><div><strong>{{ artifactCounts?.sharedNfo }}</strong><span>共享 NFO</span></div><div><strong>{{ artifactCounts?.videoImages }}</strong><span>单集封面</span></div><div><strong>{{ artifactCounts?.sharedImages }}</strong><span>作品/季度图片</span></div></div>

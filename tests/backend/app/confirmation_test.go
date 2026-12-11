@@ -123,7 +123,7 @@ func TestUserConfirmsNumericFilesAndPreservesEvidence(t *testing.T) {
 	if _, err = a.dependencies.Organizer.ScrapeBatchPreview(context.Background(), organizer.ScrapeBatchPreviewRequest{RecognitionID: w.ID, Revision: stored.Revision, Content: "nfo"}); err == nil {
 		t.Fatal("unconfirmed item previewed")
 	}
-	if _, err = a.dependencies.Organizer.ScrapeExecuteBatch(plan.ID); err == nil {
+	if _, err = a.dependencies.Organizer.ScrapeExecuteBatch(organizer.ScrapeExecuteRequest{ID: plan.ID}); err == nil {
 		t.Fatal("old preview bypassed confirmation")
 	}
 }

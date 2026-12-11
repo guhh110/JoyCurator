@@ -104,6 +104,31 @@ func TestTimeoutRetriesThenFails(t *testing.T) {
 
 type testCache struct{ data []byte }
 
+func TestTVAndSeasonPostersIncludeEveryLanguage(t *testing.T) {
+	client, err := New(nil, "token", "", "zh-CN")
+	if err != nil {
+		t.Fatal(err)
+	}
+	client.HTTP = &http.Client{Transport: transportFunc(func(r *http.Request) (*http.Response, error) {
+		if r.URL.Query().Get("language") != "" || r.URL.Query().Has("include_image_language") {
+			t.Fatal("images request filtered languages", r.URL.String())
+		}
+		if r.URL.Path != "/3/tv/2/images" && r.URL.Path != "/3/tv/2/season/0/images" {
+			t.Fatal("unexpected images endpoint", r.URL.Path)
+		}
+		return response(200, `{"posters":[{"file_path":"/zh.jpg","iso_639_1":"zh"},{"file_path":"/fr.png","iso_639_1":"fr"},{"file_path":"/ja.jpg","iso_639_1":"ja"},{"file_path":"/neutral.jpg","iso_639_1":null},{"file_path":"/invalid.svg"},{"file_path":"/../invalid.jpg"}],"backdrops":[{"file_path":"/fr-backdrop.jpg","iso_639_1":"fr"}]}`), nil
+	})}
+	for _, load := range []func() ([]model.Artwork, error){
+		func() ([]model.Artwork, error) { return client.Artwork(context.Background(), "tv", 2, "zh-CN") },
+		func() ([]model.Artwork, error) { return client.SeasonPosters(context.Background(), 2, 0, "zh-CN") },
+	} {
+		images, err := load()
+		if err != nil || len(images) != 4 {
+			t.Fatal("missing posters or included unsupported image", images, err)
+		}
+	}
+}
+
 func (c *testCache) LoadCache(context.Context, string, int64) ([]byte, error) { return c.data, nil }
 func (c *testCache) SaveCache(_ context.Context, _ string, b []byte, _ int64) error {
 	c.data = append([]byte(nil), b...)

@@ -134,7 +134,7 @@ export function useScrape() {
     if (!preview.value || !preview.value.artifacts.length || preview.value.issues.length || busy.value) return
     busy.value = true
     try {
-      await api<Run>('/scrape/execute', { id: preview.value.id })
+      await api<Run>('/scrape/execute', { id: preview.value.id, posters: preview.value.posters.filter(choice => !choice.skipped).map(choice => ({ id: choice.id, path: choice.selected })) })
       await runtime.refreshRecords()
       notify('刮削任务已加入队列', 'success')
       selected.value = []; preview.value = null

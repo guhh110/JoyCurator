@@ -32,6 +32,9 @@ func (p *scrapeOptionsProvider) Artwork(context.Context, string, int, string) ([
 	p.artwork.Add(1)
 	return []model.Artwork{{Kind: "poster", Path: "/poster.jpg"}, {Kind: "fanart", Path: "/fanart.jpg"}}, nil
 }
+func (*scrapeOptionsProvider) SeasonPosters(context.Context, int, int, string) ([]model.Artwork, error) {
+	return []model.Artwork{{Kind: "poster", Path: "/season.jpg"}}, nil
+}
 func (*scrapeOptionsProvider) Image(context.Context, string) ([]byte, error) {
 	return []byte("image fixture"), nil
 }
@@ -133,7 +136,7 @@ func TestOnlyMissingPreservesExistingArtifactsAndUnaffectedMapping(t *testing.T)
 	if err != nil || len(plan.Issues) != 0 || len(plan.Artifacts) != 1 || len(plan.Skipped) != 3 {
 		t.Fatal(plan, err)
 	}
-	r, err := service.ScrapeExecute(plan.ID)
+	r, err := service.ScrapeExecute(organizer.ScrapeExecuteRequest{ID: plan.ID})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -155,7 +158,7 @@ func TestOnlyMissingPreservesExistingArtifactsAndUnaffectedMapping(t *testing.T)
 	if err != nil || len(allPresent.Artifacts) != 0 || len(allPresent.Skipped) != 4 {
 		t.Fatal(allPresent, err)
 	}
-	if _, err := service.ScrapeExecute(allPresent.ID); err == nil {
+	if _, err := service.ScrapeExecute(organizer.ScrapeExecuteRequest{ID: allPresent.ID}); err == nil {
 		t.Fatal("empty task enqueued")
 	}
 	undo, err := service.ScrapeResume(r.ID, true)
@@ -188,7 +191,7 @@ func TestOnlyMissingNeverOverwritesArtifactCreatedAfterPreview(t *testing.T) {
 	if err := os.WriteFile(plan.Artifacts[0], []byte("new external file"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := service.ScrapeExecute(plan.ID); err == nil {
+	if _, err := service.ScrapeExecute(organizer.ScrapeExecuteRequest{ID: plan.ID}); err == nil {
 		t.Fatal("stale missing preview accepted")
 	}
 	if got, _ := os.ReadFile(plan.Artifacts[0]); string(got) != "new external file" {

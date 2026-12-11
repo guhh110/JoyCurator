@@ -56,6 +56,9 @@ func (*directoryProvider) SeasonDetail(_ context.Context, _ int, n int) (model.S
 func (*directoryProvider) Artwork(context.Context, string, int, string) ([]model.Artwork, error) {
 	return []model.Artwork{{Kind: "poster", Path: "/poster.jpg"}}, nil
 }
+func (*directoryProvider) SeasonPosters(context.Context, int, int, string) ([]model.Artwork, error) {
+	return []model.Artwork{{Kind: "poster", Path: "/season.jpg"}}, nil
+}
 func (*directoryProvider) Image(context.Context, string) ([]byte, error) {
 	return []byte("fixture image"), nil
 }
@@ -174,11 +177,11 @@ func TestDirectoryScrapeEndToEndBatchAndRegistration(t *testing.T) {
 	if len(p.Groups) != 2 || len(p.Issues) != 0 {
 		t.Fatal(p)
 	}
-	batch, e := a.dependencies.Organizer.ScrapeExecuteBatch(p.ID)
+	batch, e := a.dependencies.Organizer.ScrapeExecuteBatch(organizer.ScrapeExecuteRequest{ID: p.ID})
 	if e != nil || len(batch.Runs) != 2 {
 		t.Fatal(batch, e)
 	}
-	if _, e = a.dependencies.Organizer.ScrapeExecuteBatch(p.ID); e == nil {
+	if _, e = a.dependencies.Organizer.ScrapeExecuteBatch(organizer.ScrapeExecuteRequest{ID: p.ID}); e == nil {
 		t.Fatal("preview replay accepted")
 	}
 	for _, r := range batch.Runs {
@@ -210,7 +213,7 @@ func TestDirectoryScrapeEndToEndBatchAndRegistration(t *testing.T) {
 	if len(p.Artifacts) != 0 || len(p.Skipped) == 0 {
 		t.Fatal(p)
 	}
-	if _, e = a.dependencies.Organizer.ScrapeExecuteBatch(p.ID); e == nil {
+	if _, e = a.dependencies.Organizer.ScrapeExecuteBatch(organizer.ScrapeExecuteRequest{ID: p.ID}); e == nil {
 		t.Fatal("empty task accepted")
 	}
 }
@@ -284,7 +287,7 @@ func TestDirectoryScrapeRejectsStaleAcceptance(t *testing.T) {
 			case "output":
 				_ = os.WriteFile(p.Artifacts[0], []byte("external"), 0644)
 			}
-			if _, e := a.dependencies.Organizer.ScrapeExecuteBatch(p.ID); e == nil {
+			if _, e := a.dependencies.Organizer.ScrapeExecuteBatch(organizer.ScrapeExecuteRequest{ID: p.ID}); e == nil {
 				t.Fatal("stale preview accepted", change)
 			}
 			queue, _ := a.store.QueuePage("scrape", 1)
@@ -337,7 +340,7 @@ func TestDirectoryScrapeRegistrationFailureIsAtomicAndRetryable(t *testing.T) {
 	if _, e := testDB(t, a).Exec(`CREATE TRIGGER reject_directory_mapping BEFORE INSERT ON media_mappings BEGIN SELECT RAISE(ABORT,'fixture mapping failure'); END`); e != nil {
 		t.Fatal(e)
 	}
-	batch, e := a.dependencies.Organizer.ScrapeExecuteBatch(p.ID)
+	batch, e := a.dependencies.Organizer.ScrapeExecuteBatch(organizer.ScrapeExecuteRequest{ID: p.ID})
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -379,7 +382,7 @@ func TestDirectoryScrapeReusesRegistrationAndPersistsCorrections(t *testing.T) {
 	video := targetVideo(t, root, "FilmA/FilmA.2024.mkv")
 	w := confirmedTarget(t, a, filepath.Dir(video))
 	p := targetPreview(t, a, w, "nfo")
-	batch, e := a.dependencies.Organizer.ScrapeExecuteBatch(p.ID)
+	batch, e := a.dependencies.Organizer.ScrapeExecuteBatch(organizer.ScrapeExecuteRequest{ID: p.ID})
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -413,7 +416,7 @@ func TestDirectoryScrapeReusesRegistrationAndPersistsCorrections(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	batch, e = a.dependencies.Organizer.ScrapeExecuteBatch(p.ID)
+	batch, e = a.dependencies.Organizer.ScrapeExecuteBatch(organizer.ScrapeExecuteRequest{ID: p.ID})
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -471,7 +474,7 @@ func TestDirectoryScrapeAmbiguousLayoutAndCrossWorkCollision(t *testing.T) {
 	if len(p.Issues) == 0 {
 		t.Fatal("cross-work poster overwrite accepted", p)
 	}
-	if _, e = a.dependencies.Organizer.ScrapeExecuteBatch(p.ID); e == nil {
+	if _, e = a.dependencies.Organizer.ScrapeExecuteBatch(organizer.ScrapeExecuteRequest{ID: p.ID}); e == nil {
 		t.Fatal("conflicted batch queued")
 	}
 }
@@ -487,7 +490,7 @@ func TestDirectoryScrapeSkippedVideoStillInvalidatesPreview(t *testing.T) {
 		t.Fatal(p)
 	}
 	_ = os.WriteFile(first, []byte("changed skipped video"), 0644)
-	if _, e := a.dependencies.Organizer.ScrapeExecuteBatch(p.ID); e == nil {
+	if _, e := a.dependencies.Organizer.ScrapeExecuteBatch(organizer.ScrapeExecuteRequest{ID: p.ID}); e == nil {
 		t.Fatal("changed skipped input accepted")
 	}
 }

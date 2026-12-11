@@ -28,7 +28,7 @@ export function useScrapeBatchPreview(options: {
   async function execute() {
     if (!ready.value) return
     await act(async () => {
-      await api<Batch>('/scrape/batches/execute', { id: preview.value!.id })
+      await api<Batch>('/scrape/batches/execute', { id: preview.value!.id, posters: preview.value!.groups!.flatMap(group => group.posters).filter(choice => !choice.skipped).map(choice => ({ id: choice.id, path: choice.selected })) })
       invalidate()
       await runtime.refreshRecords()
       notice.value = '已加入刮削队列'

@@ -45,6 +45,8 @@ func fixture(t testing.TB) (*App, string) {
 	}
 	seed("/movie/1?append_to_response=credits&language=zh-CN", `{"id":1,"title":"长夜旅途","overview":"测试电影","release_date":"2024-01-01","genres":[{"name":"剧情"}],"production_countries":[{"iso_3166_1":"CN"}]}`)
 	seed("/tv/2?append_to_response=credits&language=zh-CN", `{"id":2,"name":"山海旅人","overview":"测试剧集","first_air_date":"2023-01-01","origin_country":["CN"],"genres":[{"name":"剧情"}]}`)
+	seed("/tv/2/season/1/images?language=", `{"posters":[]}`)
+	seed("/tv/2/season/0/images?language=", `{"posters":[]}`)
 	seed("/tv/2/season/1?language=zh-CN", `{"episodes":[{"episode_number":1,"name":"初见山海"},{"episode_number":2,"name":"旅途的起点"}]}`)
 	seed("/tv/2/season/0?language=zh-CN", `{"episodes":[{"episode_number":1,"name":"特别篇"}]}`)
 	return a, media

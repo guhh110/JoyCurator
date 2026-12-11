@@ -24,7 +24,7 @@ function fixture() {
   app.mount({}); cleanup.push(() => app.unmount())
   return { state, task, refreshRecords }
 }
-const plan = { id: 'preview', targets: ['/target/a.mkv'], artifacts: ['/target/a.nfo'], issues: [], skipped: [], groups: [], content: 'all', onlyMissing: true }
+const plan = { id: 'preview', targets: ['/target/a.mkv'], artifacts: ['/target/a.nfo'], issues: [], skipped: [], posters: [], groups: [], content: 'all', onlyMissing: true }
 
 describe('directory scrape preview', () => {
   it('separates workspace caches by purpose and preserves layout edits', () => {
@@ -32,7 +32,7 @@ describe('directory scrape preview', () => {
     const layout = { workDir: '/target/show', seasonDir: '', moviePrefix: false, manual: true }
     expect(recognitionEdits([{ path: '/target/show/a.mkv', layout } as RecognitionItem])[0]?.layout).toEqual(layout)
   })
-  it('previews one frozen revision and submits only the preview ID', async () => {
+  it('previews one frozen revision and submits the preview ID and poster selections', async () => {
     const fetch = vi.fn(async (path: string) => new Response(JSON.stringify(path.endsWith('/preview') ? plan : { id: 'batch', runs: [] })))
     vi.stubGlobal('fetch', fetch)
     const { state, refreshRecords } = fixture()
@@ -42,7 +42,7 @@ describe('directory scrape preview', () => {
     expect(state.ready.value).toBe(true)
     await state.execute()
     expect(fetch.mock.calls[1]![0]).toBe('/api/scrape/batches/execute')
-    expect(JSON.parse(fetch.mock.calls[1]![1].body)).toEqual({ id: 'preview' })
+    expect(JSON.parse(fetch.mock.calls[1]![1].body)).toEqual({ id: 'preview', posters: [] })
     expect(refreshRecords).toHaveBeenCalledOnce()
     expect(state.preview.value).toBeNull()
   })
@@ -69,5 +69,20 @@ describe('directory scrape preview', () => {
     state.preview.value = { ...plan, issues: ['collision'] } as never
     await state.execute()
     expect(fetch).not.toHaveBeenCalled()
+  })
+  it('submits independent poster selections across work groups and excludes skipped posters', async () => {
+    const choice = { id: 'show', title: '剧海报', targets: ['/show/poster.jpg'], candidates: [{ path: '/zh.jpg', language: 'zh', kind: 'poster', score: 8, votes: 10 }, { path: '/fr.png', language: 'fr', kind: 'poster', score: 7, votes: 5 }], selected: '/zh.jpg', skipped: false }
+    const fetch = vi.fn(async (path: string) => new Response(JSON.stringify(path.endsWith('/preview') ? { ...plan, groups: [
+      { ...plan, id: 'work-a', posters: [choice, { ...choice, id: 'season', title: '第 1 季' }] },
+      { ...plan, id: 'work-b', posters: [{ ...choice, id: 'other' }, { ...choice, id: 'existing', skipped: true }] },
+    ] } : { id: 'batch', runs: [] })))
+    vi.stubGlobal('fetch', fetch)
+    const { state } = fixture()
+    await state.prepare()
+    state.preview.value!.groups![0]!.posters[0]!.selected = '/fr.png'
+    await state.execute()
+    expect(JSON.parse(fetch.mock.calls[1]![1].body)).toEqual({ id: 'preview', posters: [
+      { id: 'show', path: '/fr.png' }, { id: 'season', path: '/zh.jpg' }, { id: 'other', path: '/zh.jpg' },
+    ] })
   })
 })

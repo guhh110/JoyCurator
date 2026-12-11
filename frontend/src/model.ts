@@ -120,7 +120,16 @@ export interface ScrapeWorkPage {
   nextCursor: string
 }
 export type ScrapeContent = 'all' | 'nfo' | 'images'
+export interface PosterChoice {
+  id: string
+  title: string
+  targets: string[]
+  candidates: { path: string; language: string; score: number; votes: number; kind: string }[]
+  selected: string
+  skipped: boolean
+}
 export interface ScrapePreview {
+  posters: PosterChoice[]
   groups?: ScrapePreview[]
   content: ScrapeContent
   onlyMissing: boolean

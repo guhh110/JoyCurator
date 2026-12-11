@@ -17,6 +17,7 @@ type Row struct {
 }
 
 type Plan struct {
+	Posters         []PosterChoice       `json:"-"`
 	ID              string               `json:"id"`
 	Title           string               `json:"title"`
 	Mode            string               `json:"mode"`

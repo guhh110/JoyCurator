@@ -60,3 +60,38 @@ func reverseArtwork(input []model.Artwork) []model.Artwork {
 	}
 	return output
 }
+
+func TestPosterSelectionsApplyOnlyToPlannedTargets(t *testing.T) {
+	choices := []PosterChoice{
+		{ID: "show", Targets: []string{"/show/poster.jpg", "/existing/poster.jpg"}, Candidates: []model.Artwork{{Path: "/fr.png"}}},
+		{ID: "season", Targets: []string{"/show/Season 01/poster.jpg"}, Candidates: []model.Artwork{{Path: "/season.jpeg"}}},
+	}
+	ops := []Work{
+		{Operation: Operation{Target: "/show/poster.jpg", URL: "/default.jpg"}},
+		{Operation: Operation{Target: "/show/Season 01/poster.jpg", URL: "/default.png", ConvertJPEG: true}},
+		{Operation: Operation{Target: "/show/episode.jpg", URL: "/still.jpg"}},
+	}
+	err := applyPosterSelections(ops, choices, []PosterSelection{{ID: "show", Path: "/fr.png"}, {ID: "season", Path: "/season.jpeg"}})
+	if err != nil || ops[0].URL != "/fr.png" || !ops[0].ConvertJPEG || ops[1].URL != "/season.jpeg" || ops[1].ConvertJPEG || ops[2].URL != "/still.jpg" {
+		t.Fatal(ops, err)
+	}
+}
+
+func TestPosterSelectionsRejectInvalidChoicesWithoutMutatingOps(t *testing.T) {
+	choices := []PosterChoice{
+		{ID: "show", Targets: []string{"poster.jpg"}, Candidates: []model.Artwork{{Path: "/valid.png"}}},
+		{ID: "skipped", Skipped: true, Candidates: []model.Artwork{{Path: "/valid.png"}}},
+	}
+	for _, selections := range [][]PosterSelection{
+		{{ID: "unknown", Path: "/valid.png"}},
+		{{ID: "show", Path: "/unlisted.jpg"}},
+		{{ID: "skipped", Path: "/valid.png"}},
+		{{ID: "show", Path: "/valid.png"}, {ID: "show", Path: "/valid.png"}},
+		{{ID: "show", Path: "/valid.png"}, {ID: "unknown", Path: "/valid.png"}},
+	} {
+		ops := []Work{{Operation: Operation{Target: "poster.jpg", URL: "/default.jpg"}}}
+		if err := applyPosterSelections(ops, choices, selections); err == nil || ops[0].URL != "/default.jpg" {
+			t.Fatal("invalid selection changed operations", selections, ops, err)
+		}
+	}
+}

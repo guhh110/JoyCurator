@@ -36,18 +36,38 @@ type ScrapeBatchPreviewRequest struct {
 }
 
 type ScrapePlan struct {
-	Groups      []ScrapePlan `json:"groups,omitempty"`
-	Content     string       `json:"content"`
-	OnlyMissing bool         `json:"onlyMissing"`
-	Skipped     []string     `json:"skipped"`
-	ID          string       `json:"id"`
-	Title       string       `json:"title"`
-	Type        string       `json:"type"`
-	TMDBID      int          `json:"tmdbId"`
-	Targets     []string     `json:"targets"`
-	Artifacts   []string     `json:"artifacts"`
-	Issues      []string     `json:"issues"`
-	Required    int64        `json:"required"`
+	Posters     []PosterChoice `json:"posters"`
+	Groups      []ScrapePlan   `json:"groups,omitempty"`
+	Content     string         `json:"content"`
+	OnlyMissing bool           `json:"onlyMissing"`
+	Skipped     []string       `json:"skipped"`
+	ID          string         `json:"id"`
+	Title       string         `json:"title"`
+	Type        string         `json:"type"`
+	TMDBID      int            `json:"tmdbId"`
+	Targets     []string       `json:"targets"`
+	Artifacts   []string       `json:"artifacts"`
+	Issues      []string       `json:"issues"`
+	Required    int64          `json:"required"`
+}
+
+type PosterChoice struct {
+	ID         string          `json:"id"`
+	Title      string          `json:"title"`
+	Targets    []string        `json:"targets"`
+	Candidates []model.Artwork `json:"candidates"`
+	Selected   string          `json:"selected"`
+	Skipped    bool            `json:"skipped"`
+}
+
+type PosterSelection struct {
+	ID   string `json:"id"`
+	Path string `json:"path"`
+}
+
+type ScrapeExecuteRequest struct {
+	ID      string            `json:"id"`
+	Posters []PosterSelection `json:"posters"`
 }
 
 type Batch struct {

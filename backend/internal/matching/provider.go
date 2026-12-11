@@ -15,6 +15,7 @@ type Provider interface {
 	SeasonEpisodes(context.Context, int, int) ([]model.Episode, error)
 	Image(context.Context, string) ([]byte, error)
 	Artwork(context.Context, string, int, string) ([]model.Artwork, error)
+	SeasonPosters(context.Context, int, int, string) ([]model.Artwork, error)
 }
 
 // Factory returns a provider configured for this settings snapshot and trace recorder.

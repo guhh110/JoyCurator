@@ -38,7 +38,7 @@ func TestQueuedScrapeReusesOnlyUnchangedRecordedSharedArtifacts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	run, err := a.dependencies.Organizer.ScrapeExecute(first.ID)
+	run, err := a.dependencies.Organizer.ScrapeExecute(organizer.ScrapeExecuteRequest{ID: first.ID})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -50,7 +50,7 @@ func TestQueuedScrapeReusesOnlyUnchangedRecordedSharedArtifacts(t *testing.T) {
 	if err != nil || stored.State != "completed" {
 		t.Fatal(stored, err)
 	}
-	run, err = a.dependencies.Organizer.ScrapeExecute(second.ID)
+	run, err = a.dependencies.Organizer.ScrapeExecute(organizer.ScrapeExecuteRequest{ID: second.ID})
 	if err != nil {
 		t.Fatal("identical owned artifact rejected", err)
 	}
@@ -68,7 +68,7 @@ func TestQueuedScrapeReusesOnlyUnchangedRecordedSharedArtifacts(t *testing.T) {
 	if err := os.WriteFile(stored.Ops[0].Target, []byte("external change"), 0644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = a.dependencies.Organizer.ScrapeExecute(third.ID); err == nil {
+	if _, err = a.dependencies.Organizer.ScrapeExecute(organizer.ScrapeExecuteRequest{ID: third.ID}); err == nil {
 		t.Fatal("external artifact change accepted")
 	}
 }
@@ -90,7 +90,7 @@ func TestTwoQueuedEpisodeScrapesReuseSharedNFOAtDispatch(t *testing.T) {
 		}
 		paths = append(paths, path)
 	}
-	if _, err := testDB(t, a).Exec("INSERT INTO tmdb_cache VALUES(?,?,9999999999)", "/tv/2/images?include_image_language=zh-CN%2Cen%2Cnull&language=zh-CN", `{"posters":[],"backdrops":[],"logos":[]}`); err != nil {
+	if _, err := testDB(t, a).Exec("INSERT INTO tmdb_cache VALUES(?,?,9999999999)", "/tv/2/images?language=", `{"posters":[],"backdrops":[],"logos":[]}`); err != nil {
 		t.Fatal(err)
 	}
 	c := organizer.NewCoordinator()
@@ -109,7 +109,7 @@ func TestTwoQueuedEpisodeScrapesReuseSharedNFOAtDispatch(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	run1, err := service.ScrapeExecute(first.ID)
+	run1, err := service.ScrapeExecute(organizer.ScrapeExecuteRequest{ID: first.ID})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -118,7 +118,7 @@ func TestTwoQueuedEpisodeScrapesReuseSharedNFOAtDispatch(t *testing.T) {
 	case <-time.After(3 * time.Second):
 		t.Fatal("scrape did not start")
 	}
-	run2, err := service.ScrapeExecute(second.ID)
+	run2, err := service.ScrapeExecute(organizer.ScrapeExecuteRequest{ID: second.ID})
 	if err != nil {
 		t.Fatal(err)
 	}

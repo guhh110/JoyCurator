@@ -28,6 +28,12 @@ func (*pngSeasonProvider) Seasons(context.Context, int) ([]model.Season, error) 
 func (*pngSeasonProvider) SeasonDetail(_ context.Context, _ int, season int) (model.Season, []model.Episode, error) {
 	return model.Season{Number: season, PosterPath: fmt.Sprintf("/season%d.png", season)}, []model.Episode{{Number: 1}, {Number: 2}}, nil
 }
+func (*pngSeasonProvider) SeasonPosters(_ context.Context, _ int, season int, _ string) ([]model.Artwork, error) {
+	return []model.Artwork{{Kind: "poster", Path: fmt.Sprintf("/season%d.png", season)}, {Kind: "poster", Path: fmt.Sprintf("/alternative%d.png", season), Language: "fr"}}, nil
+}
+func (*pngSeasonProvider) Artwork(context.Context, string, int, string) ([]model.Artwork, error) {
+	return []model.Artwork{{Kind: "poster", Path: "/poster.jpg"}, {Kind: "poster", Path: "/french.png", Language: "fr"}}, nil
+}
 func (*pngSeasonProvider) Image(context.Context, string) ([]byte, error) {
 	var out bytes.Buffer
 	im := image.NewRGBA(image.Rect(0, 0, 2, 2))
@@ -80,7 +86,10 @@ func TestSeasonPosterPathsConversionOwnershipAndUndo(t *testing.T) {
 	if len(plan.Issues) > 0 || len(plan.Artifacts) != 2 || !slices.Contains(plan.Artifacts, filepath.Join(show, "poster.jpg")) {
 		t.Fatal(plan)
 	}
-	batch, err := service.ScrapeExecuteBatch(plan.ID)
+	if len(plan.Groups[0].Posters) != 2 || plan.Groups[0].Posters[0].Title != "剧海报" || len(plan.Groups[0].Posters[1].Candidates) != 2 || plan.Groups[0].Posters[1].Selected != "/season1.png" {
+		t.Fatal("missing grouped poster candidates or default season poster", plan.Groups[0].Posters)
+	}
+	batch, err := service.ScrapeExecuteBatch(organizer.ScrapeExecuteRequest{ID: plan.ID, Posters: []organizer.PosterSelection{{ID: plan.Groups[0].Posters[0].ID, Path: "/french.png"}}})
 	if err != nil || len(batch.Runs) != 1 {
 		t.Fatal(batch, err)
 	}
@@ -89,6 +98,9 @@ func TestSeasonPosterPathsConversionOwnershipAndUndo(t *testing.T) {
 		t.Fatal(run)
 	}
 	for _, op := range run.Ops {
+		if op.Target == filepath.Join(show, "poster.jpg") && (op.URL != "/french.png" || !op.ConvertJPEG) {
+			t.Fatal("selected show poster not persisted", op)
+		}
 		if len(op.Owners) != 2 || !slices.Contains(op.Owners, videos[1]) || !slices.Contains(op.Owners, videos[2]) {
 			t.Fatal("wrong shared ownership", op)
 		}
@@ -108,9 +120,17 @@ func TestSeasonPosterPathsConversionOwnershipAndUndo(t *testing.T) {
 	if err != nil || len(registered.Artifacts) != 0 || !slices.Contains(registered.Skipped, poster) {
 		t.Fatal(registered, err)
 	}
+	for _, choice := range registered.Posters {
+		if !choice.Skipped {
+			t.Fatal("existing poster is selectable in missing-only mode", choice)
+		}
+	}
 	overwrite, err := service.ScrapePreview(context.Background(), organizer.ScrapePreviewRequest{Paths: videos[1:], Content: "images", OnlyMissing: false})
 	if err != nil || len(overwrite.Artifacts) != 2 || !slices.Contains(overwrite.Artifacts, poster) {
 		t.Fatal(overwrite, err)
+	}
+	if _, err := service.ScrapeExecute(organizer.ScrapeExecuteRequest{ID: overwrite.ID, Posters: []organizer.PosterSelection{{ID: overwrite.Posters[0].ID, Path: "/not-a-candidate.png"}}}); err == nil {
+		t.Fatal("unlisted poster accepted")
 	}
 	undo, err := service.ScrapeResume(run.ID, true)
 	if err != nil {
@@ -131,6 +151,26 @@ func TestSeasonPosterPathsConversionOwnershipAndUndo(t *testing.T) {
 	for _, path := range videos {
 		if data, err := os.ReadFile(path); err != nil || string(data) != "unchanged video "+filepath.ToSlash(path[len(filepath.Join(root, "target"))+1:]) {
 			t.Fatal("video changed", path, err)
+		}
+	}
+	selected, err := service.ScrapePreview(context.Background(), organizer.ScrapePreviewRequest{Paths: videos[1:], Content: "images", OnlyMissing: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	registeredRun, err := service.ScrapeExecute(organizer.ScrapeExecuteRequest{ID: selected.ID, Posters: []organizer.PosterSelection{
+		{ID: selected.Posters[0].ID, Path: "/french.png"},
+		{ID: selected.Posters[1].ID, Path: "/alternative1.png"},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	registeredRun = waitOptionsRun(t, service, c, registeredRun.ID)
+	if registeredRun.State != "completed" {
+		t.Fatal(registeredRun)
+	}
+	for _, op := range registeredRun.Ops {
+		if op.Target == poster && (op.URL != "/alternative1.png" || !op.ConvertJPEG) {
+			t.Fatal("registered scrape lost selected season poster", op)
 		}
 	}
 }

@@ -122,7 +122,7 @@ func (a *Service) scrapePreviewItems(ctx context.Context, input ScrapePreviewReq
 	if err != nil {
 		return ScrapePlan{}, err
 	}
-	plan := ScrapePlan{Content: input.Content, OnlyMissing: input.OnlyMissing, Skipped: []string{}, ID: model.Key(), Title: entry.Title, Type: kind, TMDBID: id, Targets: selected, Artifacts: []string{}, Issues: []string{}}
+	plan := ScrapePlan{Content: input.Content, OnlyMissing: input.OnlyMissing, Skipped: []string{}, ID: model.Key(), Title: entry.Title, Type: kind, TMDBID: id, Targets: selected, Artifacts: []string{}, Issues: []string{}, Posters: []PosterChoice{}}
 	ops := []Work{}
 	seen := map[string]Operation{}
 	remaining := map[uint64]int64{}
@@ -180,6 +180,50 @@ func (a *Service) scrapePreviewItems(ctx context.Context, input ScrapePreviewReq
 		ops = append(ops, Work{Operation: op, Owner: owner})
 		plan.Artifacts = append(plan.Artifacts, target)
 	}
+	addPosters := func(title string, candidates []model.Artwork, preferred string, destinations map[string]string) {
+		posters := []model.Artwork{}
+		for _, image := range candidates {
+			if image.Kind == "poster" {
+				posters = append(posters, image)
+			}
+		}
+		if len(posters) == 0 {
+			return
+		}
+		sort.Slice(posters, func(i, j int) bool {
+			if posters[i].Score != posters[j].Score {
+				return posters[i].Score > posters[j].Score
+			}
+			if posters[i].Votes != posters[j].Votes {
+				return posters[i].Votes > posters[j].Votes
+			}
+			return posters[i].Path < posters[j].Path
+		})
+		choice := PosterChoice{ID: model.Key(), Title: title, Candidates: posters, Selected: posters[0].Path, Targets: []string{}, Skipped: true}
+		if best := selectArtwork(posters, s.Language); best["poster"].Path != "" {
+			choice.Selected = best["poster"].Path
+		}
+		for _, image := range posters {
+			if image.Path == preferred {
+				choice.Selected = preferred
+			}
+		}
+		for target := range destinations {
+			choice.Targets = append(choice.Targets, target)
+		}
+		sort.Strings(choice.Targets)
+		for _, target := range choice.Targets {
+			add(target, "image", choice.Selected, nil, destinations[target])
+			if !slices.Contains(plan.Skipped, target) {
+				choice.Skipped = false
+			}
+		}
+		plan.Posters = append(plan.Posters, choice)
+		if title == "剧海报" {
+			copy(plan.Posters[1:], plan.Posters[:len(plan.Posters)-1])
+			plan.Posters[0] = choice
+		}
+	}
 	showDirs := map[string]string{}
 	for _, item := range items {
 		dir := item.Layout.WorkDir
@@ -225,6 +269,13 @@ func (a *Service) scrapePreviewItems(ctx context.Context, input ScrapePreviewReq
 			seasonInfo, episodes, e := provider.SeasonDetail(ctx, id, season)
 			if e != nil {
 				return plan, e
+			}
+			posters := []model.Artwork{}
+			if input.Content != "nfo" {
+				posters, e = provider.SeasonPosters(ctx, id, season, s.Language)
+				if e != nil {
+					return plan, e
+				}
 			}
 			byNumber := map[int]model.Episode{}
 			for _, episode := range episodes {
@@ -274,6 +325,7 @@ func (a *Service) scrapePreviewItems(ctx context.Context, input ScrapePreviewReq
 				ordered = append(ordered, dir)
 			}
 			sort.Strings(ordered)
+			posterTargets := map[string]string{}
 			for _, dir := range ordered {
 				flat := true
 				for _, item := range items {
@@ -288,17 +340,17 @@ func (a *Service) scrapePreviewItems(ctx context.Context, input ScrapePreviewReq
 					}
 					add(filepath.Join(dir, "season.nfo"), "nfo", "", body, seasonDirs[dir])
 				}
-				if seasonInfo.PosterPath != "" {
-					ext := strings.ToLower(filepath.Ext(seasonInfo.PosterPath))
-					if ext == ".jpg" || ext == ".jpeg" || ext == ".png" {
-						name := "poster.jpg"
-						if flat {
-							name = fmt.Sprintf("season%02d-poster.jpg", season)
-						}
-						add(filepath.Join(dir, name), "image", seasonInfo.PosterPath, nil, seasonDirs[dir])
-					}
+				name := "poster.jpg"
+				if flat {
+					name = fmt.Sprintf("season%02d-poster.jpg", season)
 				}
+				posterTargets[filepath.Join(dir, name)] = seasonDirs[dir]
 			}
+			title := fmt.Sprintf("第 %d 季", season)
+			if season == 0 {
+				title = "特别篇"
+			}
+			addPosters(title, posters, seasonInfo.PosterPath, posterTargets)
 		}
 	}
 	if input.Content != "nfo" {
@@ -307,7 +359,17 @@ func (a *Service) scrapePreviewItems(ctx context.Context, input ScrapePreviewReq
 			return plan, err
 		}
 		best := selectArtwork(art, s.Language)
+		if kind == "tv" {
+			destinations := map[string]string{}
+			for _, dir := range dirs {
+				destinations[filepath.Join(dir, "poster.jpg")] = showDirs[dir]
+			}
+			addPosters("剧海报", art, "", destinations)
+		}
 		for _, kind := range []string{"poster", "fanart", "clearlogo"} {
+			if entry.Type == "tv" && kind == "poster" {
+				continue
+			}
 			image, ok := best[kind]
 			if !ok {
 				continue
@@ -356,7 +418,7 @@ func (a *Service) scrapePreviewItems(ctx context.Context, input ScrapePreviewReq
 	}
 	sort.Strings(plan.Skipped)
 	sort.Strings(plan.Artifacts)
-	a.previews.put(&Plan{ID: plan.ID, Purpose: "scrape", Ops: ops, Inputs: items, Mappings: affected, Version: s.Version,
+	a.previews.put(&Plan{ID: plan.ID, Purpose: "scrape", Ops: ops, Inputs: items, Mappings: affected, Version: s.Version, Posters: plan.Posters,
 		Expires: time.Now().Add(previewTTL), Issues: plan.Issues, Title: plan.Title})
 	return plan, nil
 }
@@ -393,11 +455,11 @@ func selectArtwork(candidates []model.Artwork, language string) map[string]model
 	return best
 }
 
-func (a *Service) ScrapeExecute(id string) (Run, error) {
+func (a *Service) ScrapeExecute(input ScrapeExecuteRequest) (Run, error) {
 	if runtime.GOOS == "windows" {
 		return Run{}, errors.New("Windows 暂不支持执行刮削")
 	}
-	p := a.previews.get(id)
+	p := a.previews.get(input.ID)
 	if p == nil || p.Purpose != "scrape" || time.Now().After(p.Expires) {
 		return Run{}, errors.New("刮削预览已过期")
 	}
@@ -426,12 +488,15 @@ func (a *Service) ScrapeExecute(id string) (Run, error) {
 		}
 	}
 	r := Run{ID: model.Key(), Title: p.Title, Mode: "scrape", State: "queued", Created: time.Now().Format(time.RFC3339), Ops: append([]Work(nil), p.Ops...), Total: len(p.Ops), Purpose: "scrape", Mappings: append([]model.MediaMapping(nil), p.Mappings...), Version: p.Version}
+	if e = applyPosterSelections(r.Ops, p.Posters, input.Posters); e != nil {
+		return Run{}, e
+	}
 	if e = a.validateScrapeRun(r, s); e != nil {
 		return Run{}, e
 	}
 	a.coordinator.mu.Lock()
 	defer a.coordinator.mu.Unlock()
-	if a.previews.get(id) != p {
+	if a.previews.get(input.ID) != p {
 		return Run{}, errors.New("预览已过期或已提交")
 	}
 	current, e := a.settings.Load()
@@ -449,9 +514,36 @@ func (a *Service) ScrapeExecute(id string) (Run, error) {
 	}
 	err := a.enqueueLocked([]Run{r})
 	if err == nil {
-		a.previews.remove(id)
+		a.previews.remove(input.ID)
 	}
 	return summary(r), err
+}
+
+func applyPosterSelections(ops []Work, choices []PosterChoice, selections []PosterSelection) error {
+	selected := map[string]string{}
+	for _, selection := range selections {
+		if _, exists := selected[selection.ID]; exists {
+			return errors.New("海报选择重复")
+		}
+		choice := slices.IndexFunc(choices, func(choice PosterChoice) bool { return choice.ID == selection.ID })
+		if choice < 0 || choices[choice].Skipped || !slices.ContainsFunc(choices[choice].Candidates, func(image model.Artwork) bool { return image.Path == selection.Path }) {
+			return errors.New("海报选择无效，请重新预览")
+		}
+		selected[selection.ID] = selection.Path
+	}
+	for _, choice := range choices {
+		path, exists := selected[choice.ID]
+		if !exists {
+			continue
+		}
+		for i := range ops {
+			if slices.Contains(choice.Targets, ops[i].Target) {
+				ops[i].URL = path
+				ops[i].ConvertJPEG = strings.HasSuffix(strings.ToLower(path), ".png")
+			}
+		}
+	}
+	return nil
 }
 
 func (a *Service) validateScrapeRun(r Run, s model.Settings) error {

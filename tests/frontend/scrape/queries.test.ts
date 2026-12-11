@@ -128,3 +128,20 @@ it('ignores an old preview response after scrape options change', async () => {
   await pending
   expect(state.preview.value).toBeNull()
 })
+
+it('submits selected show and season posters from the registered-work preview', async () => {
+  const fetch = vi.fn(async (path: string) => {
+    if (path === '/api/scrape/execute') return new Response(JSON.stringify({ id: 'run' }))
+    if (path === '/api/scrape/preview') return new Response(JSON.stringify({ id: 'plan', artifacts: ['/show/poster.jpg'], issues: [], posters: [
+      { id: 'show', selected: '/zh.jpg', skipped: false }, { id: 'season', selected: '/season.jpg', skipped: false }, { id: 'existing', selected: '/existing.jpg', skipped: true },
+    ] }))
+    return new Response(JSON.stringify(path.endsWith('/tv/2') ? [{ path: '/show/one.mkv', type: 'tv', tmdbId: 2, state: 'pending' }] : { items: [{ type: 'tv', tmdbId: 2, total: 1 }], nextCursor: '' }))
+  })
+  vi.stubGlobal('fetch', fetch)
+  const { state } = fixture(); await settle()
+  state.openWork(state.works.value[0]!); await settle(); state.toggle(state.current.value[0]!)
+  await state.prepare()
+  state.preview.value!.posters[0]!.selected = '/fr.png'
+  await state.execute()
+  expect(JSON.parse(fetch.mock.calls.find(call => call[0] === '/api/scrape/execute')![1].body)).toEqual({ id: 'plan', posters: [{ id: 'show', path: '/fr.png' }, { id: 'season', path: '/season.jpg' }] })
+})

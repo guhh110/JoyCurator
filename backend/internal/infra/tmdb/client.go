@@ -130,7 +130,7 @@ func (c *Client) Get(ctx context.Context, path string, q url.Values, dst any) (r
 	if q == nil {
 		q = url.Values{}
 	}
-	if q.Get("language") == "" {
+	if _, specified := q["language"]; !specified {
 		q.Set("language", c.Language)
 	}
 	key := path + "?" + q.Encode()
@@ -442,13 +442,24 @@ func (c *Client) Artwork(ctx context.Context, kind string, id int, language stri
 	if (kind != "movie" && kind != "tv") || id < 1 {
 		return nil, errors.New("作品无效")
 	}
+	query := url.Values{"include_image_language": {language + ",en,null"}}
+	if kind == "tv" {
+		query = url.Values{"language": {""}}
+	}
+	return c.artwork(ctx, fmt.Sprintf("/%s/%d/images", kind, id), query, language, kind == "tv")
+}
+
+func (c *Client) SeasonPosters(ctx context.Context, id, season int, language string) ([]model.Artwork, error) {
+	return c.artwork(ctx, fmt.Sprintf("/tv/%d/season/%d/images", id, season), url.Values{"language": {""}}, language, true)
+}
+
+func (c *Client) artwork(ctx context.Context, path string, query url.Values, language string, allPosters bool) ([]model.Artwork, error) {
 	var raw struct {
 		Posters   []artworkImage `json:"posters"`
 		Backdrops []artworkImage `json:"backdrops"`
 		Logos     []artworkImage `json:"logos"`
 	}
-	// Explicitly request all languages; filtering below also protects cached responses.
-	if err := c.Get(ctx, fmt.Sprintf("/%s/%d/images", kind, id), url.Values{"include_image_language": {language + ",en,null"}}, &raw); err != nil {
+	if err := c.Get(ctx, path, query, &raw); err != nil {
 		return nil, err
 	}
 	items := []model.Artwork{}
@@ -462,7 +473,7 @@ func (c *Client) Artwork(ctx context.Context, kind string, id int, language stri
 				continue
 			}
 			primary := strings.SplitN(language, "-", 2)[0]
-			if image.Language != "" && image.Language != language && image.Language != primary && image.Language != "en" {
+			if !(allPosters && group.kind == "poster") && image.Language != "" && image.Language != language && image.Language != primary && image.Language != "en" {
 				continue
 			}
 			if !strings.HasPrefix(image.Path, "/") || strings.Contains(image.Path, "..") || strings.ContainsAny(image.Path, "?#\\") || strings.Count(image.Path, "/") != 1 {

@@ -57,7 +57,7 @@ func (a *Service) ScrapeBatchPreview(ctx context.Context, in ScrapeBatchPreviewR
 		return ScrapePlan{}, errors.New("每次刮削 1–1000 个视频")
 	}
 	p := &Plan{ID: model.Key(), Purpose: "scrape", Title: fmt.Sprintf("目录刮削 · %d 部作品", len(groups)), RecognitionID: task.ID, Revision: task.Revision, Version: settings.Version, Expires: time.Now().Add(previewTTL), Groups: []*Plan{}, Issues: []string{}}
-	result := ScrapePlan{ID: p.ID, Title: p.Title, Content: in.Content, OnlyMissing: in.OnlyMissing, Groups: []ScrapePlan{}, Targets: []string{}, Artifacts: []string{}, Skipped: []string{}, Issues: []string{}}
+	result := ScrapePlan{ID: p.ID, Title: p.Title, Content: in.Content, OnlyMissing: in.OnlyMissing, Groups: []ScrapePlan{}, Targets: []string{}, Artifacts: []string{}, Skipped: []string{}, Issues: []string{}, Posters: []PosterChoice{}}
 	keys := []string{}
 	for key := range groups {
 		keys = append(keys, key)
@@ -90,6 +90,7 @@ func (a *Service) ScrapeBatchPreview(ctx context.Context, in ScrapeBatchPreviewR
 		p.Inputs = append(p.Inputs, plan.Inputs...)
 		p.Groups = append(p.Groups, plan)
 		p.Ops = append(p.Ops, plan.Ops...)
+		p.Posters = append(p.Posters, plan.Posters...)
 		p.Mappings = append(p.Mappings, plan.Mappings...)
 		p.Issues = append(p.Issues, group.Issues...)
 		p.Required += group.Required
@@ -117,11 +118,11 @@ func (a *Service) ScrapeBatchPreview(ctx context.Context, in ScrapeBatchPreviewR
 	a.previews.put(p)
 	return result, nil
 }
-func (a *Service) ScrapeExecuteBatch(id string) (Batch, error) {
+func (a *Service) ScrapeExecuteBatch(input ScrapeExecuteRequest) (Batch, error) {
 	if runtime.GOOS == "windows" {
 		return Batch{}, errors.New("Windows 暂不支持执行刮削")
 	}
-	p := a.previews.get(id)
+	p := a.previews.get(input.ID)
 	if p == nil || p.Purpose != "scrape" || len(p.Groups) == 0 || time.Now().After(p.Expires) {
 		return Batch{}, errors.New("刮削预览已过期")
 	}
@@ -131,7 +132,7 @@ func (a *Service) ScrapeExecuteBatch(id string) (Batch, error) {
 	// Keep revision and queue admission atomic with respect to workspace edits.
 	a.coordinator.mu.Lock()
 	defer a.coordinator.mu.Unlock()
-	if a.previews.get(id) != p {
+	if a.previews.get(input.ID) != p {
 		return Batch{}, errors.New("预览已失效或提交")
 	}
 	s, err := a.settings.Load()
@@ -151,12 +152,18 @@ func (a *Service) ScrapeExecuteBatch(id string) (Batch, error) {
 	if err = a.checkConfirmations(p); err != nil {
 		return Batch{}, err
 	}
+	ops := append([]Work{}, p.Ops...)
+	if err = applyPosterSelections(ops, p.Posters, input.Posters); err != nil {
+		return Batch{}, err
+	}
 	batch := Batch{ID: model.Key(), Runs: []Run{}, Active: true, State: "queued"}
+	offset := 0
 	for _, g := range p.Groups {
 		if len(g.Ops) == 0 {
 			continue
 		}
-		r := Run{ID: model.Key(), Title: g.Title, Mode: "scrape", State: "queued", Created: time.Now().Format(time.RFC3339), Purpose: "scrape", Version: p.Version, RecognitionID: p.RecognitionID, BatchID: batch.ID, Ops: append([]Work{}, g.Ops...), Mappings: append([]model.MediaMapping{}, g.Mappings...), Total: len(g.Ops)}
+		r := Run{ID: model.Key(), Title: g.Title, Mode: "scrape", State: "queued", Created: time.Now().Format(time.RFC3339), Purpose: "scrape", Version: p.Version, RecognitionID: p.RecognitionID, BatchID: batch.ID, Ops: ops[offset : offset+len(g.Ops)], Mappings: append([]model.MediaMapping{}, g.Mappings...), Total: len(g.Ops)}
+		offset += len(g.Ops)
 		if err = a.validateScrapeRun(r, s); err != nil {
 			return Batch{}, err
 		}
@@ -165,7 +172,7 @@ func (a *Service) ScrapeExecuteBatch(id string) (Batch, error) {
 	if err = a.enqueueLocked(batch.Runs); err != nil {
 		return Batch{}, err
 	}
-	a.previews.remove(id)
+	a.previews.remove(input.ID)
 	for i := range batch.Runs {
 		batch.Runs[i] = summary(batch.Runs[i])
 	}
