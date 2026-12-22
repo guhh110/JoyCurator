@@ -17,11 +17,14 @@ import (
 	_ "modernc.org/sqlite"
 )
 
-const formatVersion = 7
+const formatVersion = 9
 
-type Store struct{ db *sql.DB }
+type Store struct {
+	db         *sql.DB
+	subtitleDB *sql.DB
+}
 
-func (a *Store) Close() error                   { return a.db.Close() }
+func (a *Store) Close() error                   { return errors.Join(a.subtitleDB.Close(), a.db.Close()) }
 func (a *Store) Ping(ctx context.Context) error { return a.db.PingContext(ctx) }
 
 func Open(dir string, initial model.Settings) (*Store, error) {
@@ -56,7 +59,7 @@ func Open(dir string, initial model.Settings) (*Store, error) {
 			if _, e := tx.Exec(schema); e != nil {
 				return e
 			}
-			if _, e := tx.Exec("PRAGMA user_version=7; INSERT INTO rule_chain(id) VALUES('current')"); e != nil {
+			if _, e := tx.Exec("PRAGMA user_version=9; INSERT INTO rule_chain(id) VALUES('current')"); e != nil {
 				return e
 			}
 			if e := writeConfig(tx, "1", "1", "", 0, initial); e != nil {
@@ -97,6 +100,10 @@ func Open(dir string, initial model.Settings) (*Store, error) {
 		return fail(err)
 	}
 	if err = a.recoverQueue(); err != nil {
+		return fail(err)
+	}
+	a.subtitleDB, err = openSubtitlePool(dir)
+	if err != nil {
 		return fail(err)
 	}
 	return a, nil

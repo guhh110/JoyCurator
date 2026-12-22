@@ -26,11 +26,11 @@ async function chooseDirectory(path: string) { await w.chooseDirectory(path); di
 </script>
 <template>
   <section class="recognition-flow" :aria-label="purpose === 'scrape' ? '目录刮削' : '整理工作区'">
-    <header v-if="!embedded" class="flow-heading"><h1>{{ purpose === 'scrape' ? '目录刮削' : '整理' }}</h1><RouterLink :to="purpose === 'scrape' ? '/scrape/records' : '/records'">查看队列</RouterLink></header>
+    <header v-if="!embedded" class="flow-heading"><h1>{{ purpose !== 'organize' ? '目录刮削' : '整理' }}</h1><RouterLink :to="purpose === 'scrape' ? '/scrape/records' : '/records'">查看队列</RouterLink></header>
     <nav class="flow-steps" aria-label="操作步骤"><template v-for="(label,index) in steps" :key="label"><ChevronRight v-if="index" :size="16" aria-hidden="true" /><Button variant="ghost" class="flow-step" :aria-current="step === index + 1 ? 'step' : undefined" :disabled="locked || (index === 1 && !w.files.value.length) || (index === 2 && !w.workGroups.value.length)" @click="w.goStep((index + 1) as 1 | 2 | 3)"><span><Check v-if="(index === 0 && task?.state === 'completed') || (index === 1 && w.confirmationComplete.value)" :size="14" /><template v-else>{{ index + 1 }}</template></span>{{ label }}</Button></template></nav>
     <QueryState v-if="taskQuery.error.value" :error="taskQuery.error.value" @retry="w.poll" />
     <div v-if="loading && !task" class="flow-card flow-empty">读取工作区…</div>
-    <SourceStep v-else-if="step === 1 || recognizing" :workspace="w" />
+    <SourceStep v-else-if="step === 1 || recognizing || !task" :workspace="w" />
     <div v-else-if="step === 2" class="flow-confirm-shell">
       <Button class="flow-mobile-directory" :aria-expanded="directoriesOpen" @click="directoriesOpen = !directoriesOpen"><FolderOpen :size="16" /><EliText :text="directory || '全部目录'" ellipsis="start" /><ChevronRight :size="15" /></Button>
       <aside class="flow-card flow-directories" :class="{open:directoriesOpen}" aria-label="目录导航">
@@ -44,6 +44,6 @@ async function chooseDirectory(path: string) { await w.chooseDirectory(path); di
     </div>
     <PreviewStep v-else :workspace="w" />
     <ReidentifyDialog :state="w.reidentification" :busy="busy" />
-    <FileBrowser v-if="browser" :directory="purpose === 'scrape'" :scope="purpose === 'scrape' ? 'target' : undefined" confirm-label="添加" @close="browser = false" @select="w.addPaths" />
+    <FileBrowser v-if="browser" :directory="purpose !== 'organize'" :scope="purpose !== 'organize' ? 'target' : undefined" confirm-label="添加" @close="browser = false" @select="w.addPaths" />
   </section>
 </template>

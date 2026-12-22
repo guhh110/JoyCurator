@@ -106,7 +106,7 @@ func (a *WorkspaceService) Update(ctx context.Context, id string, in matching.Up
 		} else if item.Entry != nil {
 			item.Group = matching.EntryGroup(*item.Entry)
 		}
-		if task.Purpose == "scrape" && layoutChanged && edit.Layout.WorkDir != "" {
+		if (task.Purpose == "scrape") && layoutChanged && edit.Layout.WorkDir != "" {
 			if e := matching.ValidateLayout(edit.Layout, item.Path, edit.Type, s.TargetRoot); e != nil {
 				return task, e
 			}

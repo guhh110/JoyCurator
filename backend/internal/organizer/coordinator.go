@@ -21,6 +21,7 @@ type Coordinator struct {
 	mu                 sync.Mutex
 	lanes              map[string]*executionLane
 	changed            chan struct{}
+	subtitleCancels    map[string]context.CancelFunc
 	recognitionCancels map[string]context.CancelFunc
 	closed             bool
 	revision           int64
@@ -29,7 +30,7 @@ type Coordinator struct {
 }
 
 func NewCoordinator() *Coordinator {
-	return &Coordinator{lanes: map[string]*executionLane{"organize": {}, "scrape": {}}, changed: make(chan struct{}), recognitionCancels: map[string]context.CancelFunc{}}
+	return &Coordinator{lanes: map[string]*executionLane{"organize": {}, "scrape": {}, "subtitle": {}}, changed: make(chan struct{}), subtitleCancels: map[string]context.CancelFunc{}, recognitionCancels: map[string]context.CancelFunc{}}
 }
 func (c *Coordinator) signalLocked() {
 	c.revision++
@@ -84,6 +85,9 @@ func (c *Coordinator) Close() {
 		if lane.cancel != nil {
 			lane.cancel()
 		}
+	}
+	for _, cancel := range c.subtitleCancels {
+		cancel()
 	}
 	for _, cancel := range c.recognitionCancels {
 		cancel()

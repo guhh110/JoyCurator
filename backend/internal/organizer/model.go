@@ -4,22 +4,29 @@ import (
 	"joycurator/internal/model"
 )
 
+type SubtitleVideoSnapshot struct {
+	Path     string `json:"path"`
+	Identity string `json:"identity"`
+	Size     int64  `json:"size"`
+	MTime    int64  `json:"mtime"`
+}
 type Run struct {
-	ID            string               `json:"id"`
-	Title         string               `json:"title"`
-	Mode          string               `json:"mode"`
-	State         string               `json:"state"`
-	Created       string               `json:"created"`
-	Error         string               `json:"error"`
-	Completed     int                  `json:"completed"`
-	Total         int                  `json:"total"`
-	Undo          bool                 `json:"undo"`
-	Ops           []Work               `json:"ops,omitempty"`
-	BatchID       string               `json:"batchId,omitempty"`
-	Version       int                  `json:"version,omitempty"`
-	RecognitionID string               `json:"recognitionId,omitempty"`
-	Purpose       string               `json:"purpose"`
-	Mappings      []model.MediaMapping `json:"mappings,omitempty"`
+	SubtitleVideos []SubtitleVideoSnapshot `json:"subtitleVideos,omitempty"`
+	ID             string                  `json:"id"`
+	Title          string                  `json:"title"`
+	Mode           string                  `json:"mode"`
+	State          string                  `json:"state"`
+	Created        string                  `json:"created"`
+	Error          string                  `json:"error"`
+	Completed      int                     `json:"completed"`
+	Total          int                     `json:"total"`
+	Undo           bool                    `json:"undo"`
+	Ops            []Work                  `json:"ops,omitempty"`
+	BatchID        string                  `json:"batchId,omitempty"`
+	Version        int                     `json:"version,omitempty"`
+	RecognitionID  string                  `json:"recognitionId,omitempty"`
+	Purpose        string                  `json:"purpose"`
+	Mappings       []model.MediaMapping    `json:"mappings,omitempty"`
 }
 
 type ScrapePreviewRequest struct {
@@ -85,34 +92,42 @@ type RunPage struct {
 	Page  int   `json:"page"`
 }
 
+type SubtitleSnapshot struct {
+	Provider string `json:"provider"`
+	Resource string `json:"resource"`
+	Filename string `json:"filename"`
+	Language string `json:"language"`
+}
+
 // Operation is one file action the organizer knows how to run and reverse.
 type Operation struct {
-	ID               int64      `json:"id"`
-	Kind             string     `json:"kind"`
-	Source           string     `json:"source"`
-	Target           string     `json:"target"`
-	Mode             string     `json:"mode"`
-	Size             int64      `json:"size"`
-	MTime            int64      `json:"mtime"`
-	Content          []byte     `json:"content,omitempty"`
-	URL              string     `json:"url,omitempty"`
-	ConvertJPEG      bool       `json:"convertJpeg,omitempty"`
-	Status           string     `json:"status"`
-	Error            string     `json:"error"`
-	DurationMs       *float64   `json:"durationMs"`
-	SpeedBps         *float64   `json:"speedBps"`
-	Hash             string     `json:"hash"`
-	Temp             string     `json:"temp"`
-	ReplaceHold      string     `json:"replaceHold,omitempty"`
-	RemoveHold       string     `json:"removeHold,omitempty"`
-	SourceRemoveHold string     `json:"sourceRemoveHold,omitempty"`
-	Identity         string     `json:"identity"`
-	SourceIdentity   string     `json:"sourceIdentity"`
-	Replace          bool       `json:"replace,omitempty"`
-	ReplaceIdentity  string     `json:"replaceIdentity,omitempty"`
-	ReplaceSize      int64      `json:"replaceSize,omitempty"`
-	ReplaceMTime     int64      `json:"replaceMtime,omitempty"`
-	Undo             *Operation `json:"undo,omitempty"`
+	Subtitle         *SubtitleSnapshot `json:"subtitle,omitempty"`
+	ID               int64             `json:"id"`
+	Kind             string            `json:"kind"`
+	Source           string            `json:"source"`
+	Target           string            `json:"target"`
+	Mode             string            `json:"mode"`
+	Size             int64             `json:"size"`
+	MTime            int64             `json:"mtime"`
+	Content          []byte            `json:"content,omitempty"`
+	URL              string            `json:"url,omitempty"`
+	ConvertJPEG      bool              `json:"convertJpeg,omitempty"`
+	Status           string            `json:"status"`
+	Error            string            `json:"error"`
+	DurationMs       *float64          `json:"durationMs"`
+	SpeedBps         *float64          `json:"speedBps"`
+	Hash             string            `json:"hash"`
+	Temp             string            `json:"temp"`
+	ReplaceHold      string            `json:"replaceHold,omitempty"`
+	RemoveHold       string            `json:"removeHold,omitempty"`
+	SourceRemoveHold string            `json:"sourceRemoveHold,omitempty"`
+	Identity         string            `json:"identity"`
+	SourceIdentity   string            `json:"sourceIdentity"`
+	Replace          bool              `json:"replace,omitempty"`
+	ReplaceIdentity  string            `json:"replaceIdentity,omitempty"`
+	ReplaceSize      int64             `json:"replaceSize,omitempty"`
+	ReplaceMTime     int64             `json:"replaceMtime,omitempty"`
+	Undo             *Operation        `json:"undo,omitempty"`
 }
 
 type Work struct {
@@ -133,6 +148,7 @@ type QueueStatus struct {
 	Recognizing bool       `json:"recognizing"`
 	Active      bool       `json:"active"`
 	Organize    LaneStatus `json:"organize"`
+	Subtitle    LaneStatus `json:"subtitle"`
 	Scrape      LaneStatus `json:"scrape"`
 }
 type BatchPage struct {

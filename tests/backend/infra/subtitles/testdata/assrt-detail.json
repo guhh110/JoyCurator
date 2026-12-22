@@ -1,0 +1,41 @@
+{
+  "sub": {
+    "result": "succeed",
+    "subs": [
+      {
+        "revision": 664252,
+        "native_name": "モブサイコ100",
+        "upload_time": "2023-06-18 02:56:06",
+        "subtype": "SSA",
+        "lang": {
+          "desc": "简 繁",
+          "langlist": {
+            "langcht": true,
+            "langchs": true
+          }
+        },
+        "filelist": [
+          {
+            "s": "46KB",
+            "f": "[VCB-Studio] Mob Psycho 100 II [01][Ma10p_1080p][x265_flac_aac].sc.ass"
+          },
+          {
+            "s": "46KB",
+            "f": "[VCB-Studio] Mob Psycho 100 II [01][Ma10p_1080p][x265_flac_aac].tc.ass"
+          }
+        ],
+        "vote_score": 0,
+        "release_site": "个人",
+        "filename": "灵能百分百S1S2修改.rar",
+        "down_count": 457,
+        "view_count": 1883,
+        "size": 696973,
+        "id": 662898,
+        "title": "モブサイコ100",
+        "videoname": "VCB-Studio"
+      }
+    ],
+    "action": "detail"
+  },
+  "status": 0
+}

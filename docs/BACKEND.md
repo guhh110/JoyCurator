@@ -83,7 +83,7 @@ TMDB Pool 复用连接池与请求起始限速，凭据、语言和诊断记录�
 
 ## 数据与验证
 
-仅维护当前格式；不兼容旧字段、不迁移或自动重建数据。当前格式标识为 `PRAGMA user_version=7`，schema 定义在 `infra/sqlite/schema.go`。已有库先校验格式标识和表／索引完整定义，再执行业务恢复；旧 JSON 表格式直接报错并给出路径，不重置数据。新库建表、格式标识与首次配置在同一事务提交。启动先校验队列引用和状态一致性，再将原运行任务、运行工作区和轨迹标为 interrupted；原运行任务移出队列，不自动重试，原等待任务保持序号、重新校验后续跑。数据不一致明确报错，不自动修复。凭据不返回前端或写入诊断。
+仅维护当前格式；不兼容旧字段、不迁移或自动重建数据。当前格式标识为 `PRAGMA user_version=9`，schema 定义在 `infra/sqlite/schema.go`。已有库先校验格式标识和表／索引完整定义，再执行业务恢复；旧 JSON 表格式直接报错并给出路径，不重置数据。新库建表、格式标识与首次配置在同一事务提交。启动先校验队列引用和状态一致性，再将原运行任务、运行工作区和轨迹标为 interrupted；原运行任务移出队列，不自动重试，原等待任务保持序号、重新校验后续跑。数据不一致明确报错，不自动修复。凭据不返回前端或写入诊断。
 
 所有测试在根目录 `tests/`，Go 集中测试通过 overlay 加载。执行：
 
@@ -121,10 +121,27 @@ macOS 与 Linux 的 `Replace` 共用受限目录句柄、目标／暂存身份�
 
 工作区持久化 purpose，最近记录按用途选择；识别 worker、上下文收集、重新识别和人工更新根据保存的用途执行目录授权。Target 扫描复用身份／大小／mtime 均一致的登记，其他视频仍执行用户当前规则。布局推断及合法性在 matching 中保持无 I/O，访问与目录校验在 app／organizer。布局不改变六个识别元数据字段或用户脚本。
 
-MediaLayout 记录作品目录、可空季目录、电影图片前缀和人工确认标记；media_mappings 与 run_mappings 持久化布局，workspace_items 同时保存扫描身份；workspace_confirmations 与 confirmation_episodes 保存确认快照、取值依据和最终集数。workspace_originals／run_originals 及各自季集子表保存不可变原登记快照，缺行表示扫描时未登记。全部使用关系表与级联外键，当前唯一存储格式为 7；旧库原样拒绝，不迁移或重建。
+MediaLayout 记录作品目录、可空季目录、电影图片前缀和人工确认标记；media_mappings 与 run_mappings 持久化布局，workspace_items 同时保存扫描身份；workspace_confirmations 与 confirmation_episodes 保存确认快照、取值依据和最终集数。workspace_originals／run_originals 及各自季集子表保存不可变原登记快照，缺行表示扫描时未登记。全部使用关系表与级联外键，当前唯一存储格式为 9；旧库原样拒绝，不迁移或重建。
 
 目录批量预览复用单作品产物规划器，统一检查跨组输出和磁盘容量；保存工作区 revision、设置版本和预览快照。批量确认逐项复核后同事务入队，实际登记在 worker 取得完整资源占用后，以 SaveCheckpoint 同事务提交新／修正映射及任务检查点；未改变的已有映射保留原归属。视频只有读占用，NFO／图片取得写占用。执行投影同时读取刮削任务，不增加工作区编辑 revision。重试接受尚未登记的原快照或本任务已提交的登记，拒绝外部登记变化；撤销不删除媒体，也不覆盖后来任务的登记。
 
 默认识别仅保留六项核心身份。普通标注独立扫描原文与分词，片名最后执行，范围冲突集中在默认裁决脚本；不提供技术标签或发布组识别。默认目录模板移除 TMDB 标签，自定义 `{tmdb_id}` 仍有效。季海报在分季布局写入季目录 `poster.jpg`，平铺布局保留 `seasonNN-poster.jpg`，统一 JPEG。产物规划按完整路径区分作品与季海报，共享归属仍记录全部视频，两个刮削入口共用规划及校验逻辑。
 
 用户确认入口位于 app/workspace_confirmation.go。candidates 复用持久化轨迹；confirm 在网络校验后重验 revision、设置版本、文件快照和执行占用，以单事务保存整批确认。普通 Update 的语义变更撤销确认；Organizer 预览与队列准入均比较确认记录、最终值和来源文件。当前工作区或确认依据引用的轨迹在单条清理与维护清理中均保留。
+
+
+## 字幕
+
+organizer/subtitle_sessions.go 管理共用池与手动关键词搜索；subtitle_folders.go 管理 Target 扫描、逐视频分配及恢复；subtitles.go 负责预览、入队和记录。三来源 HTTP 和 ZIP/RAR/7z 解析在 infra/subtitles。Assrt 使用关键词 q，OpenSubtitles 使用 query，SubDL 按关键词查询电影和剧集；不依赖 TMDB 识别或媒体登记。
+
+来源密钥保存在主库 subtitle_sources。搜索、结果、资源、字幕 BLOB 和阶段进度写入独立 subtitles.db（格式 3），主库保持格式 9。subtitle_storage.go 恢复内存索引和下载去重；固定关系表保存来源凭据标识，不复制原始凭据。搜索结果按来源事务提交，成功资源及字节立即提交；保存失败明确反馈。最多 64 搜索及 256 MiB 字幕内容，无 TTL 和自动逐出。目录及有序分配仍在内存，最多 32 任务。重启把在途搜索和下载标为 interrupted，不自动请求来源。相同来源凭据、资源及文件 ID 的并发下载共用结果，成功资源即时入池，部分失败不丢弃已有字节。后台任务脱离请求取消，纳入 Coordinator 关闭取消和等待。包及单次准备最大 64 MiB，单字幕最大 8 MiB，包内最多 2000 文件；只读取普通文本字幕，不处理加密、分卷或嵌套包，不按来源路径解包到磁盘。
+
+目录递归自然排序视频，不查询 TMDB、不创建媒体映射。扫描保存路径、身份、大小及修改时间，已有外置字幕只展示。允许人工季集差异和跨视频版本复用，同文件不能在一个视频重复选择。保存后定位下一未分配且未跳过视频。重扫保留未变化草稿，变化视频需重新确认，已提交快照保留。预览重验文件和设置，按顺序生成同语言同格式序号。
+
+写入通过现有 Engine 的 subtitle_download 发布及撤销。当前格式 9：subtitle_videos 保存独立视频快照，subtitle_operations 保存来源快照，operations BLOB 保存最终内容。入队任务独立于池和草稿，重试不下载，不更新媒体刮削状态。Coordinator 一次取得视频读占用和全部字幕目标写占用，检查点事务完成后释放写占用。取消、重试、撤销和中断恢复沿用第三通道。旧格式原样拒绝，不迁移、不删除或重建。
+
+Assrt 资源下载使用顶层原包 URL，本地 ZIP/RAR/7z 读取；不逐项请求 onthefly。搜索 filelist 的长度保留为来源文件数，在下载前展示并明确其与实际字幕数的区别。资源文件数元数据单独使用 resource_inventory 关系表，与下载字节及主库配置分离。
+
+字幕来源在 infra/subtitles 同包拆为 assrt.go、opensubtitles.go、subdl.go，各自负责鉴权、分页、限速、协议 DTO 与错误。provider.go 的 Provider 契约为 Search / ResolveDownload / Test / Close，工厂仅在构造阶段选择来源，HTTP 通过 Options 注入。transport.go 不按来源分支；download.go 只消费瞬时 Download 描述，统一下载字节后交 archive.go 本地解压校验，进度仍由 progress.go 采集。organizer 继续拥有任务、去重和存储；测试不修改全局 DefaultTransport。
+
+metadata.go 保存公开、类型化的来源信息，不保存原始响应或下载鉴权。Assrt 独立详情由 organizer/subtitle_details.go 去重后台运行，下载解析新鲜链接时同步补齐。SQLite subtitle_metadata.go 用独立来源表及有序文件／版本／链接子表保存，资源删除级联，metadata_status 独立保存详情状态，不混入下载生命周期。

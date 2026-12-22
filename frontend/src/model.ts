@@ -35,7 +35,11 @@ export interface Category {
   yearMin?: number
   yearMax?: number
 }
+export type Purpose = 'organize' | 'scrape' | 'subtitle'
+export interface SubtitleSource { provider: string; enabled: boolean; username: string; hasKey: boolean; hasPassword: boolean }
+export interface SubtitleSourceDraft extends SubtitleSource { key: string; password: string; clearKey: boolean; clearPassword: boolean }
 export interface Settings {
+ subtitleSources: SubtitleSource[]
   version: number
   sourceRoot: string
   targetRoot: string
@@ -93,7 +97,7 @@ export interface Run {
   undo: boolean
   ops?: Operation[]
   batchId?: string
-  purpose: 'organize' | 'scrape'
+  purpose: Purpose
 }
 export interface MediaLayout { workDir: string; seasonDir: string; moviePrefix: boolean; manual: boolean }
 export interface MediaMapping {
@@ -186,7 +190,7 @@ export interface RecognitionItem extends MediaFile {
   edited?: boolean
 }
 export interface Recognition {
-  purpose: 'organize' | 'scrape'
+  purpose: Purpose
   id: string
   revision: number
   state: string
@@ -212,4 +216,4 @@ export interface RunPage { items: Run[]; total: number; page: number }
 
 export interface FileExecution {runId: string; state: string; locked: boolean; completed: boolean; manualReview: boolean}
 export interface LaneStatus {current: Run | null; queued: number; queuedBatches: number; waitReason: string}
-export interface QueueStatus {active: boolean; recognizing: boolean; revision: number; organize: LaneStatus; scrape: LaneStatus}
+export interface QueueStatus {active: boolean; recognizing: boolean; revision: number; organize: LaneStatus; scrape: LaneStatus; subtitle: LaneStatus}

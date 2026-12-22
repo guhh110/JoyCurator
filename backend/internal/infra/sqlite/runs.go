@@ -22,6 +22,14 @@ func saveRun(q queryer, r organizer.Run) error {
 	if _, err := q.Exec("DELETE FROM run_mappings WHERE root=?", r.ID); err != nil {
 		return err
 	}
+	if _, err := q.Exec("DELETE FROM subtitle_videos WHERE run_id=?", r.ID); err != nil {
+		return err
+	}
+	for i, video := range r.SubtitleVideos {
+		if _, err := q.Exec("INSERT INTO subtitle_videos(run_id,position,path,identity,size,mtime) VALUES(?,?,?,?,?,?)", r.ID, i, video.Path, video.Identity, video.Size, video.MTime); err != nil {
+			return err
+		}
+	}
 	for i, op := range r.Ops {
 		if err := writeOperation(q, r.ID, i, op); err != nil {
 			return err
@@ -49,6 +57,11 @@ func writeOperation(q queryer, run string, pos int, op organizer.Work) error {
 		}
 		if err := putOperations(q, k, run, run, pos, op, parent); err != nil {
 			return err
+		}
+		if op.Subtitle != nil {
+			if _, err := q.Exec("INSERT INTO subtitle_operations(owner,provider,resource_id,filename,language) VALUES(?,?,?,?,?) ON CONFLICT(owner) DO UPDATE SET provider=excluded.provider,resource_id=excluded.resource_id,filename=excluded.filename,language=excluded.language", k, op.Subtitle.Provider, op.Subtitle.Resource, op.Subtitle.Filename, op.Subtitle.Language); err != nil {
+				return err
+			}
 		}
 		if _, err := q.Exec("DELETE FROM operation_owners WHERE owner=?", k); err != nil {
 			return err
@@ -81,6 +94,23 @@ func readRun(q queryer, id string) (organizer.Run, error) {
 	if err != nil {
 		return r, err
 	}
+	videoRows, err := q.Query("SELECT path,identity,size,mtime FROM subtitle_videos WHERE run_id=? ORDER BY position", id)
+	if err != nil {
+		return r, err
+	}
+	for videoRows.Next() {
+		var video organizer.SubtitleVideoSnapshot
+		if err = videoRows.Scan(&video.Path, &video.Identity, &video.Size, &video.MTime); err != nil {
+			videoRows.Close()
+			return r, err
+		}
+		r.SubtitleVideos = append(r.SubtitleVideos, video)
+	}
+	err = videoRows.Err()
+	videoRows.Close()
+	if err != nil {
+		return r, err
+	}
 	ops, err := readOperations(q, id)
 	if err != nil {
 		return r, err
@@ -108,6 +138,24 @@ func readRun(q queryer, id string) (organizer.Run, error) {
 	index := map[string]*organizer.Work{}
 	for i := range ops {
 		index[ops[i].Key] = &ops[i].Value
+	}
+	subtitleRows, err := q.Query("SELECT owner,provider,resource_id,filename,language FROM subtitle_operations WHERE owner IN (SELECT k FROM operations WHERE root=?)", id)
+	if err != nil {
+		return r, err
+	}
+	for subtitleRows.Next() {
+		var key string
+		var snapshot organizer.SubtitleSnapshot
+		if err = subtitleRows.Scan(&key, &snapshot.Provider, &snapshot.Resource, &snapshot.Filename, &snapshot.Language); err != nil {
+			subtitleRows.Close()
+			return r, err
+		}
+		index[key].Subtitle = &snapshot
+	}
+	err = subtitleRows.Err()
+	subtitleRows.Close()
+	if err != nil {
+		return r, err
 	}
 	for _, o := range ops {
 		cursor := o.Key
@@ -231,7 +279,7 @@ func (a *Store) UnfinishedRuns() ([]organizer.Run, error) {
 }
 func (a *Store) Shared(id, target, identity string) (bool, error) {
 	var n int
-	err := a.db.QueryRow(`SELECT COUNT(*) FROM runs r JOIN operations o ON o.root=r.id WHERE r.id<>? AND r.f_purpose='scrape' AND o.undo_parent IS NULL AND o.f_target=? AND ((r.f_state<>'undone' AND o.f_status IN ('completed','published') AND o.f_identity=?) OR (o.f_replace_identity=? AND o.f_status IN ('completed','published','undone')))`, id, target, identity, identity).Scan(&n)
+	err := a.db.QueryRow(`SELECT COUNT(*) FROM runs r JOIN operations o ON o.root=r.id WHERE r.id<>? AND r.f_purpose IN ('scrape','subtitle') AND o.undo_parent IS NULL AND o.f_target=? AND ((r.f_state<>'undone' AND o.f_status IN ('completed','published') AND o.f_identity=?) OR (o.f_replace_identity=? AND o.f_status IN ('completed','published','undone')))`, id, target, identity, identity).Scan(&n)
 	return n > 0, err
 }
 func (a *Store) ScrapeArtifact(target string) (*organizer.Work, error) {

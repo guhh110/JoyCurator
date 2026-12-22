@@ -18,12 +18,14 @@ import (
 )
 
 type memoryRuns struct {
-	mu       sync.Mutex
-	items    map[string]Run
-	order    []string
-	queue    []string
-	mappings map[string]model.MediaMapping
-	batchErr error
+	mu                sync.Mutex
+	items             map[string]Run
+	order             []string
+	queue             []string
+	mappings          map[string]model.MediaMapping
+	batchErr          error
+	subtitleSearches  map[string]SavedSubtitleSearch
+	subtitleResources map[string]SavedSubtitleResource
 }
 
 func snapshot[T any](v T) T {
@@ -492,3 +494,53 @@ func (m *memoryRuns) ScrapeArtifact(string) (*Work, error) { return nil, nil }
 type confirmedWorkspaces struct{ value matching.Workspace }
 
 func (w confirmedWorkspaces) Read(string) (matching.Workspace, error) { return w.value, nil }
+
+func (m *memoryRuns) LoadSubtitlePool() ([]SavedSubtitleSearch, []SavedSubtitleResource, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	searches := []SavedSubtitleSearch{}
+	resources := []SavedSubtitleResource{}
+	for _, v := range m.subtitleSearches {
+		searches = append(searches, v)
+	}
+	for _, v := range m.subtitleResources {
+		resources = append(resources, v)
+	}
+	return searches, resources, nil
+}
+func (m *memoryRuns) SaveSubtitleSearch(v SavedSubtitleSearch, resources []SavedSubtitleResource) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.subtitleSearches == nil {
+		m.subtitleSearches = map[string]SavedSubtitleSearch{}
+	}
+	if m.subtitleResources == nil {
+		m.subtitleResources = map[string]SavedSubtitleResource{}
+	}
+	m.subtitleSearches[v.View.ID] = v
+	for _, r := range resources {
+		m.subtitleResources[r.View.ID] = r
+	}
+	return nil
+}
+func (m *memoryRuns) SaveSubtitleResource(v SavedSubtitleResource) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.subtitleResources == nil {
+		m.subtitleResources = map[string]SavedSubtitleResource{}
+	}
+	m.subtitleResources[v.View.ID] = v
+	return nil
+}
+func (m *memoryRuns) DeleteSubtitleSearch(id string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	delete(m.subtitleSearches, id)
+	return nil
+}
+func (m *memoryRuns) DeleteSubtitleResource(id string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	delete(m.subtitleResources, id)
+	return nil
+}

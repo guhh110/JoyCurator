@@ -2,7 +2,7 @@ import { computed, nextTick, onDeactivated, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import type { DraggableEvent } from 'vue-draggable-plus'
 import { api } from '../../api'
-import type { Category, Settings } from '../../model'
+import type { Category, Settings, SubtitleSourceDraft } from '../../model'
 import { keys } from '../../app/query'
 import { useRuntime } from '../../app/runtime'
 import { useAction } from '../../app/useAction'
@@ -12,12 +12,13 @@ export function useSettingsForm() {
     route = useRoute(),
     router = useRouter()
   const { act, busy, success } = useAction()
+  const subtitleSources = ref<SubtitleSourceDraft[]>([])
   const settings = ref<Settings | null>(null),
     token = ref(''),
     clearToken = ref(false),
     directoryTarget = ref<'sourceRoot' | 'targetRoot' | null>(null)
   const running = computed(() => runtime.executing.value || !!runtime.queue.value?.recognizing)
-  const sections = ['folders', 'tmdb', 'rules', 'maintenance']
+  const sections = ['folders', 'tmdb', 'subtitles', 'rules', 'maintenance']
   const settingsSection = computed({
     get: () =>
       sections.includes(String(route.query.section))
@@ -30,8 +31,9 @@ export function useSettingsForm() {
   watch(
     runtime.settingsQuery.data,
     (value) => {
-      if (value && !settings.value)
-        settings.value = JSON.parse(JSON.stringify(value))
+      if (!value || settings.value) return
+      settings.value = JSON.parse(JSON.stringify(value))
+      subtitleSources.value = value.subtitleSources.map(source => ({ ...source, key: '', password: '', clearKey: false, clearPassword: false }))
     },
     { immediate: true },
   )
@@ -69,7 +71,9 @@ export function useSettingsForm() {
   async function loadSettings() {
     const result = await runtime.settingsQuery.refetch()
     if (result.error) throw result.error
-    if (result.data) settings.value = JSON.parse(JSON.stringify(result.data))
+    if (!result.data) return
+    settings.value = JSON.parse(JSON.stringify(result.data))
+    subtitleSources.value = result.data.subtitleSources.map(source => ({ ...source, key: '', password: '', clearKey: false, clearPassword: false }))
   }
   async function saveSettings() {
     if (!settings.value) return
@@ -84,6 +88,7 @@ export function useSettingsForm() {
         '/settings',
         {
           ...value,
+          subtitleSources: subtitleSources.value.map(sourcePayload),
           ...(clearToken.value
             ? { tmdbToken: '' }
             : token.value.trim()
@@ -102,6 +107,15 @@ export function useSettingsForm() {
       success.value = '设置已保存'
     })
   }
+  function sourcePayload(source: SubtitleSourceDraft) {
+    return { provider: source.provider, enabled: source.enabled, username: source.username,
+      ...(source.clearKey ? { key: '' } : source.key.trim() ? { key: source.key.trim() } : {}),
+      ...(source.clearPassword ? { password: '' } : source.password ? { password: source.password } : {}),
+    }
+  }
+  async function testSubtitleSource(source: SubtitleSourceDraft) {
+    await act(async () => { await api('/subtitles/providers/' + source.provider + '/test', { ...sourcePayload(source), proxyURL: settings.value!.proxyURL }); success.value = '连接成功' })
+  }
   function chooseDirectory(paths: string[]) {
     if (settings.value && directoryTarget.value)
       settings.value[directoryTarget.value] = paths[0] || ''
@@ -117,7 +131,7 @@ export function useSettingsForm() {
     directoryTarget.value = null
   })
   return {
-    settings,
+    settings, subtitleSources, testSubtitleSource,
     token,
     clearToken,
     directoryTarget,

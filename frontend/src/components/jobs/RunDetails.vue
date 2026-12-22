@@ -32,6 +32,7 @@ const operations = computed(() => onlyIssues.value ? issues.value : detail.value
   <Modal
     v-if="detailId"
     :title="detail?.title || detailTitle"
+    :class="{ 'subtitle-run-modal': detail?.purpose === 'subtitle' }"
     wide
     @close="detailId = ''"
     ><QueryState
@@ -39,7 +40,7 @@ const operations = computed(() => onlyIssues.value ? issues.value : detail.value
       :error="detailQuery.error.value"
       @retry="detailQuery.refetch()"
       ><template v-if="detail"
-        ><div class="preview-summary">
+        ><div class="preview-summary" :class="{ 'subtitle-detail-summary': detail.purpose === 'subtitle' }">
           <span class="state-pill" :class="detail.state">{{
             states[detail.state]
           }}</span
@@ -52,7 +53,7 @@ const operations = computed(() => onlyIssues.value ? issues.value : detail.value
         </p>
         <label class="operation-filter"><input v-model="onlyIssues" type="checkbox" />只看异常项（{{ issues.length }}）</label>
         <p v-if="onlyIssues && !operations.length" class="muted">没有异常操作。</p>
-        <div class="operation-list">
+        <div class="operation-list" :class="{ 'subtitle-operation-list': detail.purpose === 'subtitle' }">
           <article v-for="(op, index) in operations" :key="index">
             <span class="operation-kind">{{ kindNames[op.kind] }}</span>
             <div>
@@ -102,14 +103,14 @@ const operations = computed(() => onlyIssues.value ? issues.value : detail.value
           <Undo2 :size="15" />{{
             detail.undo
               ? '继续撤销'
-              : `撤销本次${detail.purpose === 'scrape' ? '刮削' : '整理'}`
+              : `撤销本次${detail.purpose === 'subtitle' ? '字幕刮削' : detail.purpose === 'scrape' ? '刮削' : '整理'}`
           }}
         </button>
       </div></template
     ></Modal
   ><Modal
     v-if="undoing"
-    :title="`撤销这次${undoing.purpose === 'scrape' ? '刮削' : '整理'}？`"
+    :title="`撤销这次${undoing.purpose === 'subtitle' ? '字幕刮削' : undoing.purpose === 'scrape' ? '刮削' : '整理'}？`"
     :locked="busy"
     @close="undoing = null"
     ><p>将撤销「{{ undoing.title }}」的文件操作。</p>
@@ -121,7 +122,7 @@ const operations = computed(() => onlyIssues.value ? issues.value : detail.value
         undoing.mode === 'move'
           ? '视频和字幕将恢复到原路径。原路径被占用时停止对应操作。'
           : '将移除本次创建的目标文件，来源文件保持原样。'
-      }}<template v-if="undoing.purpose === 'scrape'">目标内容被修改时会停止，不会删除被替换的文件。</template>
+      }}<template v-if="undoing.purpose !== 'organize'">目标内容被修改时会停止，不会删除被替换的文件。</template>
       覆盖过的旧文件没有备份，撤销不会恢复其旧内容。
     </p>
     <template #footer
@@ -141,4 +142,26 @@ const operations = computed(() => onlyIssues.value ? issues.value : detail.value
 .operation-filter { display:flex; align-items:center; gap:8px; margin:16px 0; font-size:13px; }
 .operation-filter input { width:auto; }
 .operation-list .operation-result { max-width:55%; text-align:right; white-space:normal; }
+
+.subtitle-detail-summary { gap: 10px 18px; padding: 16px 0; font-size: 12px; line-height: 1.7; }
+.subtitle-operation-list > article { display: grid; grid-template-columns: 74px minmax(0, 1fr) auto; align-items: start; gap: 12px 16px; padding: 16px 0; }
+.subtitle-operation-list .operation-kind { justify-self: start; align-self: start; width: auto; font-size: 11px; line-height: 1.8; }
+.subtitle-operation-list > article > div { min-width: 0; }
+.subtitle-operation-list code { display: block; min-width: 0; line-height: 1.8; }
+.subtitle-operation-list code > .eli-text { display: block; width: 100%; }
+.subtitle-operation-list .operation-result { max-width: none; font-size: 11px; line-height: 1.8; }
+ .subtitle-run-modal :deep(.modal-head h2) { line-height: 1.5; overflow-wrap: anywhere; }
+.subtitle-run-modal :deep(.modal-head > div) { min-width: 0; }
+.subtitle-run-modal :deep(.modal-head > .icon-button) { flex: none; align-self: flex-start; }
+.subtitle-run-modal :deep(.modal-foot) { align-items: flex-start; gap: 12px 20px; }
+.subtitle-run-modal :deep(.footer-buttons) { align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+@media (max-width: 600px) {
+  .subtitle-run-modal :deep(.modal-foot) { flex-direction: column; align-items: stretch; padding: 14px 16px; }
+  .subtitle-run-modal :deep(.footer-buttons) { justify-content: flex-end; }
+  .subtitle-run-modal :deep(.footer-buttons > .button) { min-height: 36px; padding: 8px 10px; }
+  .subtitle-operation-list > article { grid-template-columns: minmax(0, 1fr) auto; gap: 6px 12px; }
+  .subtitle-operation-list .operation-kind { grid-column: 1; }
+  .subtitle-operation-list > article > div { grid-column: 1 / -1; grid-row: 2; }
+  .subtitle-operation-list .operation-result { grid-column: 2; grid-row: 1; }
+}
 </style>

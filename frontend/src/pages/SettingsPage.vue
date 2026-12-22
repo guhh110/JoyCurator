@@ -13,6 +13,7 @@ import {
   Trash2,
 } from '@lucide/vue'
 import DataMaintenance from '../features/settings/DataMaintenance.vue'
+import SubtitleSources from '../features/settings/SubtitleSources.vue'
 import FileBrowser from '../components/FileBrowser.vue'
 import QueryState from '../components/ui/QueryState.vue'
 import PageHeader from '../components/ui/PageHeader.vue'
@@ -20,7 +21,7 @@ import Select from '../components/ui/Select.vue'
 import EliText from '../components/ui/EliText.vue'
 import { useSettingsForm } from '../features/settings/useSettingsForm'
 const {
-  settings,
+  settings, subtitleSources, testSubtitleSource,
   token,
   clearToken,
   directoryTarget,
@@ -79,6 +80,7 @@ const {
             >
               <Layers3 :size="17" />命名与分类</button
             >
+            <button :class="{ active: settingsSection === 'subtitles' }" @click="settingsSection = 'subtitles'">字幕源</button>
             <button :class="{ active: settingsSection === 'maintenance' }" @click="settingsSection = 'maintenance'"><Trash2 :size="17" />数据维护</button>
           </nav>
           <section
@@ -154,6 +156,7 @@ const {
                 >元数据语言<Select v-model="settings.language" label="元数据语言" :options="[{ value: 'zh-CN', label: '简体中文' }, { value: 'zh-TW', label: '繁體中文' }, { value: 'en-US', label: 'English' }, { value: 'ja-JP', label: '日本語' }]" /></label
               ></template
             >
+            <SubtitleSources v-else-if="settingsSection === 'subtitles'" :sources="subtitleSources" :disabled="busy || running" @test="testSubtitleSource" />
             <template v-else-if="settingsSection === 'rules'"
               ><h2>熟悉的名字，整齐的目录</h2>
               <p class="muted">

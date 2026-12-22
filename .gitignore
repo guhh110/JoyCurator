@@ -38,3 +38,4 @@ __pycache__/
 *.tar
 *.gz
 *.7z
+!tests/backend/infra/subtitles/testdata/text.7z

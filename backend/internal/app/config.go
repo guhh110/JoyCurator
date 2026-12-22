@@ -18,7 +18,8 @@ type ConfigStore interface {
 }
 type ConfigUpdate struct {
 	model.Settings
-	TMDBToken *string `json:"tmdbToken"`
+	SubtitleSources []SubtitleSourceUpdate `json:"subtitleSources"`
+	TMDBToken       *string                `json:"tmdbToken"`
 }
 type ConfigService struct {
 	store       ConfigStore
@@ -36,9 +37,10 @@ func (a *ConfigService) View() (any, error) {
 	s, err := a.Load()
 	return struct {
 		model.Settings
-		HasToken bool     `json:"hasToken"`
-		Roots    []string `json:"roots"`
-	}{s, s.Token != "", a.access.Roots}, err
+		SubtitleSources []SubtitleSourceView `json:"subtitleSources"`
+		HasToken        bool                 `json:"hasToken"`
+		Roots           []string             `json:"roots"`
+	}{s, subtitleSourceViews(s.SubtitleSources), s.Token != "", a.access.Roots}, err
 }
 func (a *ConfigService) Update(input ConfigUpdate) error {
 	a.coordinator.Lock()
@@ -88,6 +90,11 @@ func (a *ConfigService) Update(input ConfigUpdate) error {
 		return errors.New("源目录不能位于目标目录内或与其相同")
 	}
 
+	sources, err := mergeSubtitleSources(old.SubtitleSources, input.SubtitleSources)
+	if err != nil {
+		return err
+	}
+	input.Settings.SubtitleSources = sources
 	input.Token = old.Token
 	if input.TMDBToken != nil {
 		input.Token = strings.TrimSpace(*input.TMDBToken)

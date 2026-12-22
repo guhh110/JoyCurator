@@ -33,6 +33,13 @@ class PrivacyCheckTest(unittest.TestCase):
             path.write_bytes(b'SQLite format 3\x00' + b'\0' * 100)
             self.assertIn('SQLite database', inspect(path, 'data.txt')[0])
 
+    def test_only_named_subtitle_archive_fixture_is_allowed(self):
+        root = pathlib.Path(__file__).resolve().parents[2]
+        name = 'tests/backend/infra/subtitles/testdata/text.7z'
+        self.assertEqual(inspect(root / name, name), [])
+        for name in ('local/downloads/text.7z', 'tests/backend/infra/subtitles/testdata/private.7z'):
+            self.assertIn('private file', inspect(pathlib.Path(name), name)[0])
+
     def test_secret_is_reported_without_printing_value(self):
         with tempfile.TemporaryDirectory() as directory:
             path = pathlib.Path(directory) / 'config.ts'

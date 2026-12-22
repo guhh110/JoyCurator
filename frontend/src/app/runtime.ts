@@ -21,24 +21,24 @@ export function createRuntime() {
   const executing = computed(() => !!queue.value?.active)
   watch(queue, (value, previous) => {
     if (!value || !previous || value.revision === previous.revision) return
-    for (const key of [['runs', 'list'], ['recognitions'], ['scrape']]) void client.invalidateQueries({ queryKey: key })
+    for (const key of [['runs', 'list'], ['recognitions'], ['scrape'], ['subtitles']]) void client.invalidateQueries({ queryKey: key })
   })
   const detailQuery = useQuery({
     queryKey: computed(() => keys.run(detailId.value)),
     enabled: computed(() => !!detailId.value),
-    queryFn: ({ signal }) => api<Run>(`${detailId.value.startsWith('scrape:') ? '/scrape' : ''}/runs/${encodeURIComponent(detailId.value.replace(/^scrape:/, ''))}`, undefined, 'GET', { signal }),
+    queryFn: ({ signal }) => api<Run>(`${detailId.value.startsWith('subtitle:') ? '/subtitles' : detailId.value.startsWith('scrape:') ? '/scrape' : ''}/runs/${encodeURIComponent(detailId.value.replace(/^(scrape|subtitle):/, ''))}`, undefined, 'GET', { signal }),
     staleTime: 0,
     refetchInterval: query => ['running', 'queued'].includes(query.state.data?.state ?? '') ? 1200 : false,
   })
-  function inspect(run: Run) { detailTitle.value = run.title; detailId.value = run.purpose === 'scrape' ? `scrape:${run.id}` : run.id }
+  function inspect(run: Run) { detailTitle.value = run.title; detailId.value = run.purpose === 'subtitle' ? 'subtitle:' + run.id : run.purpose === 'scrape' ? 'scrape:' + run.id : run.id }
   async function refreshQueue() { await client.invalidateQueries({ queryKey: keys.queue }) }
   async function refreshRecords() {
-    await Promise.all([refreshQueue(), client.invalidateQueries({ queryKey: ['runs', 'list'] }), client.invalidateQueries({ queryKey: ['recognitions'] }), client.invalidateQueries({ queryKey: ['scrape'] })])
+    await Promise.all([refreshQueue(), client.invalidateQueries({ queryKey: ['runs', 'list'] }), client.invalidateQueries({ queryKey: ['recognitions'] }), client.invalidateQueries({ queryKey: ['scrape'] }), client.invalidateQueries({ queryKey: ['subtitles'] })])
   }
   const action = useMutation({
     mutationFn: async ({ run, kind }: { run: Run; kind: string }) => {
-      const id = run.purpose === 'scrape' ? `scrape:${run.id}` : run.id
-      await api(`${run.purpose === 'scrape' ? '/scrape' : ''}/runs/${run.id}/${kind}`, {})
+      const id = run.purpose === 'subtitle' ? 'subtitle:' + run.id : run.purpose === 'scrape' ? 'scrape:' + run.id : run.id
+      await api(`${run.purpose === 'subtitle' ? '/subtitles' : run.purpose === 'scrape' ? '/scrape' : ''}/runs/${run.id}/${kind}`, {})
       notify(kind === 'cancel' ? '取消请求已提交' : kind === 'undo' ? '已加入撤销队列' : '已加入重试队列', 'success')
       await Promise.all([refreshRecords(), client.invalidateQueries({ queryKey: keys.run(id) })])
     },

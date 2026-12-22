@@ -168,7 +168,7 @@ func TestOperationMetricsSurviveRestartWithoutEstimatingUnfinishedItems(t *testi
 		t.Fatal("restart changed or invented item metrics", string(gotOps))
 	}
 	var version int
-	if err = s.db.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version != 7 {
+	if err = s.db.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version != 9 {
 		t.Fatal(version, err)
 	}
 }
@@ -260,7 +260,7 @@ func TestStorageFormatRejectionDoesNotRewriteDatabase(t *testing.T) {
 				}
 				statement := "DROP INDEX runs_state"
 				if kind == "previous-version" {
-					statement = "PRAGMA user_version=6"
+					statement = "PRAGMA user_version=8"
 				}
 				if _, err = s.db.Exec(statement); err != nil {
 					t.Fatal(err)

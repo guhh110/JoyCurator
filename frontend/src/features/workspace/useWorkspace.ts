@@ -132,11 +132,11 @@ export function useWorkspace(purpose: 'organize' | 'scrape' = 'organize') {
   function addPaths(paths: string[]) {
     browser.value = false
     const existing = files.value.length ? task.value?.paths || [] : []
-    pendingPaths.value = purpose === 'scrape' ? paths.slice(0, 1) : [...new Set([...pendingPaths.value, ...paths])].filter(path => !existing.includes(path))
+    pendingPaths.value = purpose !== 'organize' ? paths.slice(0, 1) : [...new Set([...pendingPaths.value, ...paths])].filter(path => !existing.includes(path))
   }
   async function scanSources() {
     if (!pendingPaths.value.length || locked.value) return
-    const replacing = purpose === 'scrape' && task.value && pendingPaths.value[0] !== task.value.paths[0]
+    const replacing = purpose !== 'organize' && task.value && pendingPaths.value[0] !== task.value.paths[0]
     if (replacing && !await confirmAction({ title: '更换刮削目录？', description: '将为新目录打开新的工作区。', confirmLabel: '更换目录' })) return
     await act(async () => {
       const startNew = purpose === 'organize' && task.value?.state === 'completed' && !files.value.length

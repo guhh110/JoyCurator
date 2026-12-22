@@ -73,7 +73,16 @@ func (a *Service) Resume(id string, undo bool) (Run, error) {
 			}
 		}
 	}
-	if !undo && r.BatchID != "" {
+	if r.Purpose == "subtitle" {
+		settings, err := a.settings.Load()
+		if err != nil {
+			return r, err
+		}
+		if err = a.validateSubtitleRun(Run{ID: r.ID, Purpose: r.Purpose, Version: r.Version, Undo: undo, Ops: r.Ops, SubtitleVideos: r.SubtitleVideos}, settings); err != nil {
+			return r, err
+		}
+	}
+	if !undo && r.BatchID != "" && r.Purpose != "subtitle" {
 		s, e := a.settings.Load()
 		if e != nil {
 			return r, e
@@ -121,18 +130,21 @@ func (a *Service) work(ctx context.Context, r Run) Run {
 		r.Error = err.Error()
 		return r
 	}
-	client, err := a.factory(s, nil)
-	if err != nil {
-		r.State = "failed"
-		r.Error = err.Error()
-		return r
+	var image func(context.Context, string) ([]byte, error)
+	if r.Purpose != "subtitle" {
+		client, clientErr := a.factory(s, nil)
+		if clientErr != nil {
+			r.State, r.Error = "failed", clientErr.Error()
+			return r
+		}
+		image = client.Image
 	}
 	if err = a.persistProgress(&r); err != nil {
 		r.State = "failed"
 		r.Error = err.Error()
 		return r
 	}
-	engine := a.runner(client.Image)
+	engine := a.runner(image)
 	failures := []string{}
 	blocked := map[string]bool{}
 	for step := range r.Ops {
@@ -172,7 +184,7 @@ func (a *Service) work(ctx context.Context, r Run) Run {
 			shared, e := a.store.Shared(r.ID, op.Target, op.Identity)
 			if e != nil {
 				err = e
-			} else if shared && (op.Kind == "nfo" || op.Kind == "image") {
+			} else if shared && (op.Kind == "nfo" || op.Kind == "image" || op.Kind == "subtitle_download") {
 				op.Status = "retained"
 				err = save()
 			} else {

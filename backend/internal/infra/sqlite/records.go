@@ -39,6 +39,11 @@ func writeConfig(q queryer, key, root, owner string, position int, v model.Setti
 	if err := putConfig(q, key, root, owner, position, v); err != nil {
 		return err
 	}
+	for _, source := range v.SubtitleSources {
+		if _, err := q.Exec("INSERT INTO subtitle_sources(provider,enabled,api_key,username,password) VALUES(?,?,?,?,?) ON CONFLICT(provider) DO UPDATE SET enabled=excluded.enabled,api_key=excluded.api_key,username=excluded.username,password=excluded.password", source.Provider, source.Enabled, source.Key, source.Username, source.Password); err != nil {
+			return err
+		}
+	}
 	if _, err := q.Exec("DELETE FROM config_categories WHERE owner=?", key); err != nil {
 		return err
 	}

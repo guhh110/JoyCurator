@@ -130,3 +130,54 @@
 媒体映射包含 layout，刮削工作区和任务各保存原登记关系快照。扫描、编辑及预览均不改正式登记；工作线程取得全部资源并复核后，登记与检查点同事务提交。无实际产物的项不入队、不改登记。任务仅生成 NFO／图片，不移动、改名或探测视频；本轮不解析已有 NFO。批次内各作品使用既有刮削记录接口独立取消、重试、撤销，整理批次列表不混入刮削批次。
 
 默认电影目录为 `{category}/{title} ({year})`，剧集目录为 `{category}/{title} ({year})/Season {season:02}`；自定义模板仍支持 `{tmdb_id}`、`{resolution}`、`{codec}`，不支持 `{release_tag}`。仅更新默认值，已保存模板不自动改写。分季季海报为季目录内的 `poster.jpg`，平铺季海报为 `seasonNN-poster.jpg`；作品海报均为作品目录内的 `poster.jpg`。季海报输出 JPEG，旧文件不自动改名或删除。
+
+
+## 字幕池与目录分配
+
+GET /api/settings 返回 subtitleSources（provider / enabled / username / hasKey / hasPassword），秘密不回传。PUT /api/settings 省略 key / password 保留保存值，空字符串清除。任一通道活动、排队或识别进行中拒绝保存。
+
+| 接口 | 请求和行为 |
+| --- | --- |
+| POST /api/subtitles/providers/{provider}/test | 来源配置及 proxyURL，缺省秘密使用保存值，测试未保存配置，不下载 |
+| GET /api/subtitles/pool | searches / resources / usage / usedBytes / limit，不回传字幕字节 |
+| POST /api/subtitles/searches | {keyword,providers,refresh}；后台关键词搜索，复用相同关键词、来源和凭据；refresh:true 明确重新查询 |
+| DELETE /api/subtitles/searches/{id} | 清理非活动搜索，保留已下载资源 |
+| POST /api/subtitles/pool/download | {resources:[resourceId]}；后台下载解析，返回 {ok:true}，通过 pool 读取进度 |
+| DELETE /api/subtitles/pool/{id} | 移除资源及缓存字节，被未提交分配引用时拒绝 |
+| GET /api/subtitles/folders | 目录摘要，不含视频及预览 |
+| POST /api/subtitles/folders | {directory}；后台递归扫描 Target 视频，不识别作品或登记 |
+| GET /api/subtitles/folders/{id} | 目录任务、视频、当前位置、分配及预览 |
+| DELETE /api/subtitles/folders/{id} | 清理非扫描中的草稿，已入队任务不受影响 |
+| PUT /api/subtitles/folders/{id}/current | {revision,current:videoId}；保存当前位置 |
+| PUT /api/subtitles/folders/{id}/videos/{video} | {revision,files:[poolFileId],skip}；替换有序选择，前进到下一未分配且未跳过视频 |
+| POST /api/subtitles/folders/{id}/rescan | {revision}；重扫，保留未变化分配，变化视频需重新确认 |
+| POST /api/subtitles/folders/{id}/preview | {revision}；生成最终路径，重验视频身份及设置 |
+| POST /api/subtitles/folders/{id}/back | {revision}；返回分配，旧预览失效 |
+| POST /api/subtitles/folders/{id}/execute | {revision}；提交预览，返回 Batch，目录进入 submitted，可继续剩余视频 |
+| GET /api/subtitles/runs?page=&search=&state= | 字幕分页记录 |
+| GET /api/subtitles/runs/{id} | 字幕执行详情 |
+| POST /api/subtitles/runs/{id}/{cancel&#124;retry&#124;undo} | 取消、重试、撤销 |
+
+搜索任务含 id / keyword / providers / state / resources / results / updated。资源含来源候选、state（pending / downloading / ready / failed / interrupted）、container（unknown / single / zip / rar / 7z / multiple）、错误及文件列表。解析后文件含 id / name / language / size / container；成功资源即时入池，部分失败可明确重试。
+
+目录任务含 id / directory / state / error / updated / revision / current / videos / preview / lastSubmitted。state 为 scanning / ready / failed / preview / submitted。视频含 id / path / files / existing / skipped / submitted / changed / available。同视频不能重复选择同文件，允许跨视频复用。季集差异只提示，允许人工分配；已有外置字幕单独展示，不自动跳过。
+
+通过 /subtitles?search={id} 或 /subtitles?folder={id} 恢复。修改校验 revision；预览行包含 source / file / resource / target / action，issues 表示冲突。同语言同格式按顺序生成 .2、.3 后缀。预览有效期 15 分钟，可从保存草稿重新生成。
+
+搜索、结果、资源、进度和字幕字节保存到独立 subtitles.db，直到手动清理；无 TTL 和自动逐出。最多 64 搜索、256 MiB 字幕内容。32 个目录任务及分配草稿仍在内存，服务重启结束。重启后在途搜索和下载标为 interrupted，保留已完成资源、查询诊断和失败阶段，手动重试。下载按来源、资源 ID、文件 ID 及凭据标识去重，在途资源预留 64 MiB，单次准备不超过 64 MiB。后台任务脱离请求取消，服务关闭统一取消并等待。凭据变化后新搜索采用新标识，已有字节仍可分配。
+
+字幕不是识别工作区的 purpose，不创建或修改媒体映射。GET /api/queue 包含 subtitle 通道。入队持久化字幕字节及 subtitle_videos 的路径、身份、大小和修改时间，执行及重试独立于池和草稿。所有接口沿用登录和同源校验。
+
+字幕资源增加 progress（未开始时为 null）：stage 为 queued / resolving / downloading / extracting / validating / ready，失败保留出错阶段，资源 state 仍为 failed。file 仅返回当前文件名，不返回下载链接；bytes / totalBytes / speedBps 为当前 HTTP 文件传输指标，downloadedBytes 为累计下载字节；entries / totalEntries 为当前包条目或当前校验文件数，contentBytes 为当前包已读取字幕内容，validated 为累计校验通过数。totalBytes / totalEntries 为 0 表示未知，不据此计算百分比。timings 为实际发生阶段的累计 durationMs，重复阶段合并耗时；完成／失败后冻结，重试重新采集。进度落盘且不修改目录 revision，阶段立即更新，同阶段读取限频约 250ms，前端仍每秒轮询。
+
+搜索候选增加 sourceFileCount（整数或 null），表示来源返回的包内文件总数；包含说明文件等条目，不等于可用字幕数。Assrt 的 filelist 随搜索返回，不额外请求详情，未知数量为 null。候选数量独立保存到资源文件数关系表。下载仍先获取新鲜详情链接，Assrt 只下载详情顶层 url 指向的原包，由本地解压校验，不访问 filelist 的在线提取链接。
+
+## 字幕来源元数据
+
+GET /api/subtitles/pool 的 candidate.metadata 按 assrt / openSubtitles / subdl 返回类型化信息，未提供的来源对象为 null；可选数字和布尔值为 null，明确的 0 和 false 保留。包含发布版本、原始语言、人员、上传时间、质量标记、作品季集、外部 ID、来源文件清单与安全的公共链接。来源文件清单是上游报告，files 是本地已解压且通过校验的字幕，二者独立。
+
+POST /api/subtitles/pool/{id}/details 返回 {state,error}，仅 Assrt 支持独立详情获取；首次由用户明确调用后启动后台任务，detailState 为 loading / ready / failed / interrupted，detailError 为失败原因，通过现有 pool 轮询取得结果。重复调用复用任务或已保存详情，打开侧栏不会自动请求。下载原包时获取的详情也会提交到相同元数据，不新增详情请求。此操作不修改下载 state、文件 ID 或目录 revision，失败以 toast 反馈。
+
+公共页面只包含来源的资源页与相关页面链接；临时下载描述及鉴权请求头只在后端当次下载使用。搜索、详情与来源文件清单持久化到字幕库格式 3 的关系表，元数据更新和资源清理为事务操作，主库保持格式 9。旧资源缺少元数据时保持 null，由重新搜索或显式获取详情补齐。
+
+Assrt filelist.s 为带单位大小文本（如 46KB、631B），来源客户端在协议边界转换为近似字节数；前端来源清单标注“约”，本地解压后的字幕大小仍来自实际字节。

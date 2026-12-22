@@ -3,23 +3,26 @@ package organizer
 import (
 	"errors"
 	"joycurator/internal/infra/fsops"
+	"joycurator/internal/infra/subtitles"
 	"joycurator/internal/model"
 
 	"joycurator/internal/matching"
 )
 
 type Service struct {
-	previews    *PreviewCache
-	workspaces  Workspaces
-	mappings    Mappings
-	access      *fsops.FS
-	coordinator *Coordinator
-	store       Store
-	settings    Settings
-	sources     Sources
-	factory     matching.Factory
-	runner      RunnerFactory
-	revision    func(string) (int, error)
+	previews        *PreviewCache
+	subtitles       *subtitleMemory
+	subtitleFactory subtitles.Factory
+	workspaces      Workspaces
+	mappings        Mappings
+	access          *fsops.FS
+	coordinator     *Coordinator
+	store           Store
+	settings        Settings
+	sources         Sources
+	factory         matching.Factory
+	runner          RunnerFactory
+	revision        func(string) (int, error)
 }
 
 type Dependencies struct {
@@ -37,7 +40,7 @@ type Dependencies struct {
 }
 
 func New(d Dependencies) *Service {
-	return &Service{coordinator: d.Coordinator, store: d.Store, settings: d.Settings, previews: d.Previews,
+	return &Service{subtitleFactory: subtitles.Connect, subtitles: newSubtitleMemory(), coordinator: d.Coordinator, store: d.Store, settings: d.Settings, previews: d.Previews,
 		access: d.Access, workspaces: d.Workspaces, mappings: d.Mappings, sources: d.Sources,
 		factory: d.Factory, runner: d.Runner, revision: d.Revision}
 }

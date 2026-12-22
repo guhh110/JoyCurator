@@ -8,6 +8,11 @@ import (
 )
 
 type Store interface {
+	LoadSubtitlePool() ([]SavedSubtitleSearch, []SavedSubtitleResource, error)
+	SaveSubtitleSearch(SavedSubtitleSearch, []SavedSubtitleResource) error
+	SaveSubtitleResource(SavedSubtitleResource) error
+	DeleteSubtitleSearch(string) error
+	DeleteSubtitleResource(string) error
 	SaveCheckpoint(Run, []int, []int, []model.MediaMapping) error
 	Run(string) (Run, error)
 	BatchSummaries(string) ([]Run, error)

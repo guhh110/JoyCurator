@@ -25,7 +25,7 @@ PATTERNS = {
 
 def inspect(path, name, private_paths=True):
     problems = []
-    if private_paths and name != '.env.example' and PRIVATE.search(name):
+    if private_paths and name not in ('.env.example', 'tests/backend/infra/subtitles/testdata/text.7z') and PRIVATE.search(name):
         return [f"{name}: private file must not be published"]
     if path.is_symlink():
         return [f"{name}: symlink is not allowed in release inputs"]

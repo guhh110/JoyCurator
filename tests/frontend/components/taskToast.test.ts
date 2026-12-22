@@ -15,7 +15,7 @@ function task(purpose: 'organize' | 'scrape'): Run {
 function active(): QueueStatus {
   return { active: true, recognizing: false, revision: 1,
     organize: { current: task('organize'), queued: 2, queuedBatches: 1, waitReason: '' },
-    scrape: { current: null, queued: 0, queuedBatches: 0, waitReason: '' } }
+    scrape: { current: null, queued: 0, queuedBatches: 0, waitReason: '' }, subtitle: { current: null, queued: 0, queuedBatches: 0, waitReason: '' } }
 }
 const cleanup: (() => void)[] = []
 function progress() {
@@ -34,6 +34,7 @@ async function render(collapsed = false) {
   const router = createRouter({ history: createMemoryHistory(), routes: [
     { path: '/records', component: { render: () => null } },
     { path: '/scrape/records', component: { render: () => null } },
+    { path: '/subtitles/records', component: { render: () => null } },
   ] })
   app.use(router)
   await router.push('/records'); await router.isReady()
@@ -96,4 +97,15 @@ describe('persistent task progress panel', () => {
     expect(state.total.value).toBe(3)
     expect(await render(true)).toContain('任务排队中 · 3 项')
   })
+})
+
+it('shows the subtitle lane alongside both existing channels', async () => {
+  queue.value!.scrape.current = task('scrape')
+  queue.value!.subtitle = { current: { ...task('scrape'), id: 'subtitle', purpose: 'subtitle', title: '字幕任务' }, queued: 1, queuedBatches: 1, waitReason: '' }
+  const state = progress()
+  expect(state.running.value).toBe(3)
+  expect(state.total.value).toBe(6)
+  const html = await render()
+  expect(html).toContain('字幕刮削')
+  expect(html).toContain('href="/subtitles/records"')
 })

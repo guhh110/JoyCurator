@@ -3,10 +3,12 @@ export const modeNames: Record<string, string> = {
   move: '移动',
   hardlink: '硬链接',
   scrape: '刮削',
+  subtitle: '字幕刮削',
 }
 export const kindNames: Record<string, string> = {
   video: '视频',
   subtitle: '字幕',
+  subtitle_download: '下载字幕',
   nfo: 'NFO',
   image: '图片',
 }

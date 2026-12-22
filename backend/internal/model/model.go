@@ -23,18 +23,27 @@ type Rules struct {
 	TVFile      string     `json:"tvFile"`
 	Categories  []Category `json:"categories"`
 }
+type SubtitleSource struct {
+	Provider string `json:"provider"`
+	Enabled  bool   `json:"enabled"`
+	Key      string `json:"-"`
+	Username string `json:"username"`
+	Password string `json:"-"`
+}
+
 type Settings struct {
-	Version    int    `json:"version"`
-	SourceRoot string `json:"sourceRoot"`
-	TargetRoot string `json:"targetRoot"`
-	Token      string `json:"-"`
-	ProxyURL   string `json:"proxyURL"`
-	Language   string `json:"language"`
-	Rules      Rules  `json:"rules"`
+	SubtitleSources []SubtitleSource `json:"-"`
+	Version         int              `json:"version"`
+	SourceRoot      string           `json:"sourceRoot"`
+	TargetRoot      string           `json:"targetRoot"`
+	Token           string           `json:"-"`
+	ProxyURL        string           `json:"proxyURL"`
+	Language        string           `json:"language"`
+	Rules           Rules            `json:"rules"`
 }
 
 func DefaultSettings() Settings {
-	return Settings{Version: 1, Language: "zh-CN", Rules: Rules{
+	return Settings{SubtitleSources: []SubtitleSource{{Provider: "assrt"}, {Provider: "opensubtitles"}, {Provider: "subdl"}}, Version: 1, Language: "zh-CN", Rules: Rules{
 		MovieFolder: "{category}/{title} ({year})", MovieFile: "{title} ({year}) - {resolution}.{ext}",
 		TVFolder: "{category}/{title} ({year})/Season {season:02}", TVFile: "{title} - {episode_range} - {resolution}.{ext}", Categories: DefaultCategories(),
 	}}

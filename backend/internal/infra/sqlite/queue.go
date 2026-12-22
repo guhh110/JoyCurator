@@ -18,7 +18,7 @@ func (a *Store) Enqueue(runs []organizer.Run) error {
 	session := &writeSession{Tx: tx, statements: map[string]*sql.Stmt{}}
 	defer session.close()
 	for _, r := range runs {
-		if r.State != "queued" || (r.Purpose != "organize" && r.Purpose != "scrape") {
+		if r.State != "queued" || (r.Purpose != "organize" && r.Purpose != "scrape" && r.Purpose != "subtitle") {
 			return errors.New("入队任务格式无效")
 		}
 		if err = saveRun(session, r); err != nil {
@@ -106,7 +106,7 @@ func (a *Store) recoverQueue() error {
 }
 func (a *Store) QueuePage(purpose string, page int) (organizer.RunPage, error) {
 	result := organizer.RunPage{Items: []organizer.Run{}, Page: page}
-	if purpose != "organize" && purpose != "scrape" {
+	if purpose != "organize" && purpose != "scrape" && purpose != "subtitle" {
 		return result, errors.New("队列类型无效")
 	}
 	if err := a.db.QueryRow("SELECT COUNT(*) FROM execution_queue q JOIN runs r ON r.id=q.run_id WHERE q.purpose=? AND r.f_state='queued'", purpose).Scan(&result.Total); err != nil {
@@ -229,7 +229,7 @@ func (a *Store) FileExecutions(workspace string) (map[string]matching.FileExecut
 		return nil, fmt.Errorf("读取文件执行状态失败：%w", err)
 	}
 	rows.Close()
-	scrape, err := a.db.Query(`SELECT r.id,r.f_state,r.f_recognition_id,m.f_path FROM runs r JOIN run_mappings m ON m.root=r.id WHERE r.f_purpose='scrape' AND (r.f_state IN ('queued','running') OR (r.f_recognition_id=? AND r.f_state='completed' AND r.f_undo=0)) ORDER BY r.sequence`, workspace)
+	scrape, err := a.db.Query(`SELECT r.id,r.f_state,r.f_recognition_id,m.f_path FROM runs r JOIN run_mappings m ON m.root=r.id WHERE r.f_purpose=(SELECT f_purpose FROM recognitions WHERE id=?) AND r.f_purpose='scrape' AND (r.f_state IN ('queued','running') OR (r.f_recognition_id=? AND r.f_state='completed' AND r.f_undo=0)) ORDER BY r.sequence`, workspace, workspace)
 	if err != nil {
 		return nil, err
 	}

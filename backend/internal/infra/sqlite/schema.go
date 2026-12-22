@@ -6,6 +6,9 @@ CREATE TABLE sessions(token_hash TEXT PRIMARY KEY,administrator_id INTEGER NOT N
 CREATE TABLE tmdb_cache(key TEXT PRIMARY KEY,value BLOB NOT NULL,expires_at INTEGER NOT NULL);
 CREATE TABLE rule_chain(id TEXT PRIMARY KEY CHECK(id='current'));
 CREATE TABLE config(sequence INTEGER PRIMARY KEY AUTOINCREMENT,id TEXT NOT NULL UNIQUE CHECK(id='1'),f_version INTEGER NOT NULL,f_source_root TEXT NOT NULL,f_target_root TEXT NOT NULL,f_token TEXT NOT NULL,f_proxy_url TEXT NOT NULL,f_language TEXT NOT NULL,f_rules_movie_folder TEXT NOT NULL,f_rules_movie_file TEXT NOT NULL,f_rules_tv_folder TEXT NOT NULL,f_rules_tv_file TEXT NOT NULL);
+CREATE TABLE subtitle_sources(provider TEXT PRIMARY KEY CHECK(provider IN ('assrt','opensubtitles','subdl')),enabled INTEGER NOT NULL CHECK(enabled IN (0,1)),api_key TEXT NOT NULL,username TEXT NOT NULL,password TEXT NOT NULL);
+CREATE TABLE subtitle_videos(run_id TEXT NOT NULL REFERENCES runs(id) ON DELETE CASCADE,position INTEGER NOT NULL,path TEXT NOT NULL,identity TEXT NOT NULL,size INTEGER NOT NULL,mtime INTEGER NOT NULL,PRIMARY KEY(run_id,position),UNIQUE(run_id,path));
+CREATE TABLE subtitle_operations(owner TEXT PRIMARY KEY REFERENCES operations(k) ON DELETE CASCADE,provider TEXT NOT NULL,resource_id TEXT NOT NULL,filename TEXT NOT NULL,language TEXT NOT NULL);
 CREATE TABLE config_categories(k TEXT PRIMARY KEY,root TEXT NOT NULL,owner TEXT NOT NULL,position INTEGER NOT NULL CHECK(position>=0),f_name TEXT NOT NULL,f_type TEXT NOT NULL,f_year_min INTEGER NOT NULL,f_year_max INTEGER NOT NULL,FOREIGN KEY(owner) REFERENCES config(id) ON DELETE CASCADE,FOREIGN KEY(root) REFERENCES config(id) ON DELETE CASCADE,UNIQUE(owner,position));
 CREATE INDEX config_categories_root ON config_categories(root);
 CREATE TABLE category_countries(k TEXT PRIMARY KEY,root TEXT NOT NULL,owner TEXT NOT NULL,position INTEGER NOT NULL CHECK(position>=0),value TEXT NOT NULL,FOREIGN KEY(owner) REFERENCES config_categories(k) ON DELETE CASCADE,FOREIGN KEY(root) REFERENCES config(id) ON DELETE CASCADE,UNIQUE(owner,position));
@@ -62,7 +65,7 @@ CREATE INDEX operations_root ON operations(root);
 CREATE TABLE operation_owners(k TEXT PRIMARY KEY,root TEXT NOT NULL,owner TEXT NOT NULL,position INTEGER NOT NULL CHECK(position>=0),value TEXT NOT NULL,FOREIGN KEY(owner) REFERENCES operations(k) ON DELETE CASCADE,FOREIGN KEY(root) REFERENCES runs(id) ON DELETE CASCADE,UNIQUE(owner,position));
 CREATE INDEX operation_owners_root ON operation_owners(root);
 CREATE TABLE extraction_traces(sequence INTEGER PRIMARY KEY AUTOINCREMENT,id TEXT NOT NULL UNIQUE,f_path TEXT NOT NULL,f_root TEXT NOT NULL,f_workspace_id TEXT NOT NULL,f_status TEXT NOT NULL,f_started_at TEXT NOT NULL,f_finished_at TEXT NOT NULL,f_error TEXT NOT NULL);
-CREATE TABLE execution_queue(position INTEGER PRIMARY KEY AUTOINCREMENT,run_id TEXT NOT NULL UNIQUE REFERENCES runs(id),purpose TEXT NOT NULL CHECK(purpose IN ('organize','scrape')));
+CREATE TABLE execution_queue(position INTEGER PRIMARY KEY AUTOINCREMENT,run_id TEXT NOT NULL UNIQUE REFERENCES runs(id),purpose TEXT NOT NULL CHECK(purpose IN ('organize','scrape','subtitle')));
 CREATE INDEX execution_queue_purpose ON execution_queue(purpose,position);
 CREATE INDEX runs_purpose ON runs(f_purpose,sequence);
 CREATE INDEX runs_batch ON runs(f_batch_id,sequence);

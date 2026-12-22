@@ -11,7 +11,7 @@ import (
 	"joycurator/internal/model"
 )
 
-func summary(r Run) Run          { r.Ops = nil; r.Mappings = nil; return r }
+func summary(r Run) Run          { r.Ops = nil; r.Mappings = nil; r.SubtitleVideos = nil; return r }
 func pathKey(path string) string { return strings.ToLower(filepath.Clean(path)) }
 
 func organizeTargets(r Run) map[string]bool {
@@ -36,6 +36,9 @@ func (a *Service) Start() error {
 	if c.closed {
 		return errors.New("服务正在关闭")
 	}
+	if err := a.restoreSubtitlePool(); err != nil {
+		return err
+	}
 	runs, err := a.store.QueuedRuns()
 	if err != nil {
 		return err
@@ -47,7 +50,7 @@ func (a *Service) Start() error {
 		c.lanes[r.Purpose].pending = append(c.lanes[r.Purpose].pending, r)
 	}
 	c.started = true
-	for _, purpose := range []string{"organize", "scrape"} {
+	for _, purpose := range []string{"organize", "scrape", "subtitle"} {
 		c.wg.Add(1)
 		go a.drain(purpose)
 	}
@@ -118,12 +121,21 @@ func (a *Service) checkReservationsLocked(incoming []Run) error {
 						}
 					}
 				}
+				if r.Purpose == "subtitle" {
+					for _, video := range r.SubtitleVideos {
+						for _, otherVideo := range other.SubtitleVideos {
+							if pathKey(video.Path) == pathKey(otherVideo.Path) {
+								return fmt.Errorf("视频已有字幕任务 %s：%s", other.ID, video.Path)
+							}
+						}
+					}
+				}
 				for _, m := range r.Mappings {
 					for _, old := range other.Mappings {
 						if r.Purpose == "organize" && (pathKey(m.Source) == pathKey(old.Source) || pathKey(m.Path) == pathKey(old.Path)) {
 							return fmt.Errorf("文件已由任务 %s 占用：%s", other.ID, m.Source)
 						}
-						if r.Purpose == "scrape" && pathKey(m.Path) == pathKey(old.Path) {
+						if (r.Purpose == "scrape" || r.Purpose == "subtitle") && pathKey(m.Path) == pathKey(old.Path) {
 							return fmt.Errorf("视频已有刮削任务 %s：%s", other.ID, m.Path)
 						}
 					}
@@ -144,9 +156,12 @@ func claimsFor(r Run) map[string]bool {
 			result[key] = result[key] || write
 		}
 	}
+	for _, video := range r.SubtitleVideos {
+		add(video.Path, false)
+	}
 	if r.Purpose == "scrape" {
 		for _, m := range r.Mappings {
-			add(m.Path, false)
+			add(m.Path, m.RunID != r.ID && !matching.SameMapping(&m, m.Original))
 		}
 	}
 	for _, op := range r.Ops {
@@ -170,7 +185,7 @@ func claimsFor(r Run) map[string]bool {
 			}
 		}
 		if op.Status == "completed" && registered {
-			if r.Purpose == "scrape" {
+			if r.Purpose == "scrape" || r.Purpose == "subtitle" {
 				add(op.Target, false)
 			}
 			continue
@@ -209,6 +224,7 @@ func (a *Service) progress(r Run) {
 		// Only mappings are retained for admission; operation arrays belong to the worker.
 		value := summary(r)
 		value.Mappings = append([]model.MediaMapping(nil), r.Mappings...)
+		value.SubtitleVideos = append([]SubtitleVideoSnapshot(nil), r.SubtitleVideos...)
 		lane.active = &value
 		lane.claims = claimsFor(r)
 		c.signalLocked()
@@ -252,6 +268,7 @@ func (a *Service) drain(purpose string) {
 		lane.pending = lane.pending[1:]
 		active := summary(r)
 		active.Mappings = append([]model.MediaMapping(nil), r.Mappings...)
+		active.SubtitleVideos = append([]SubtitleVideoSnapshot(nil), r.SubtitleVideos...)
 		lane.active = &active
 		lane.cancel = cancel
 		lane.claims = claims
@@ -320,6 +337,9 @@ func (a *Service) validateQueued(ctx context.Context, r Run) error {
 		}
 		return a.validateUndoSpace(r.Ops)
 	}
+	if r.Purpose == "subtitle" {
+		return a.validateSubtitleRun(r, s)
+	}
 	return a.validateScrapeRun(r, s)
 }
 func (a *Service) Queue() QueueStatus {
@@ -342,8 +362,12 @@ func (a *Service) Queue() QueueStatus {
 		view.QueuedBatches = len(batches)
 		if purpose == "organize" {
 			result.Organize = view
-		} else {
+		}
+		if purpose == "scrape" {
 			result.Scrape = view
+		}
+		if purpose == "subtitle" {
+			result.Subtitle = view
 		}
 	}
 	return result

@@ -16,8 +16,10 @@ import PageHeader from '../../components/ui/PageHeader.vue'
 import QueryState from '../../components/ui/QueryState.vue'
 import Select from '../../components/ui/Select.vue'
 import Pagination from '../../components/ui/Pagination.vue'
-const props = defineProps<{ purpose: 'organize' | 'scrape' }>()
-const pageCopy = computed(() => props.purpose === 'scrape'
+const props = defineProps<{ purpose: 'organize' | 'scrape' | 'subtitle' }>()
+const pageCopy = computed(() => props.purpose === 'subtitle'
+  ? { title: '字幕记录', eyebrow: '', description: '', emptyDescription: '暂无字幕任务。', destination: 'subtitles', destinationLabel: '前往字幕刮削', detailsLabel: '查看字幕详情', route: 'subtitle-records' }
+  : props.purpose === 'scrape'
   ? {
       title: '刮削记录', eyebrow: 'SCRAPE JOURNAL',
       description: '查看、重试和撤销 NFO/图片任务。',
@@ -58,7 +60,7 @@ watch(() => recordsQuery.data.value, value => {
 })
 </script>
 <template>
-  <section :aria-label="pageCopy.title">
+  <section :aria-label="pageCopy.title" :class="{ 'subtitle-records': purpose === 'subtitle' }">
     <PageHeader
       :title="pageCopy.title"
       :eyebrow="pageCopy.eyebrow"
@@ -70,7 +72,7 @@ watch(() => recordsQuery.data.value, value => {
       ></PageHeader
     >
     <form class="record-filters" @submit.prevent="applyFilter()">
-      <input v-model="search" type="search" placeholder="搜索作品名称" aria-label="记录作品搜索" />
+      <input v-model="search" type="search" :placeholder="purpose==='subtitle'?'搜索文件夹或任务名称':'搜索作品名称'" aria-label="记录作品搜索" />
       <Select :model-value="state" :options="recordStateOptions" label="记录状态筛选" @update:model-value="applyFilter" />
       <button class="button small" type="submit">查询</button>
     </form>
@@ -130,4 +132,28 @@ watch(() => recordsQuery.data.value, value => {
 .record-filters input { flex:1; min-width:0; }
 .record-filters .button, .record-filters :deep(.ui-select-anchor) { flex-shrink:0; }
 @media(max-width:520px) { .record-filters { flex-wrap:wrap; } .record-filters input { flex-basis:100%; } }
+
+.subtitle-records > :deep(.shared-page-heading) { margin-bottom: 20px; }
+.subtitle-records .record-filters { gap: 12px; margin-bottom: 20px; }
+.subtitle-records .record-filters input { height: 40px; font-size: 13px; }
+.subtitle-records .record-filters .button { min-height: 40px; padding: 0 13px; }
+.subtitle-records .record-card { display: grid; grid-template-columns: 42px minmax(0, 1fr) auto 32px; align-items: center; gap: 20px; padding: 24px; }
+.subtitle-records .record-main { min-width: 0; padding: 0; }
+.subtitle-records .record-main h3 { font-size: 14px; line-height: 1.6; overflow-wrap: anywhere; white-space: normal; overflow: visible; text-overflow: clip; }
+.subtitle-records .record-main p { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; margin-top: 7px; font-size: 11px; line-height: 1.7; }
+.subtitle-records .state-pill { justify-self: end; white-space: nowrap; }
+.subtitle-records .record-empty { padding: 48px 24px; gap: 16px; }
+.subtitle-records .record-empty h3 { line-height: 1.6; }
+@media (max-width: 600px) {
+  .subtitle-records .record-filters { flex-wrap: wrap; gap: 10px; }
+  .subtitle-records .record-filters input { flex-basis: 100%; }
+  .subtitle-records .record-filters :deep(.ui-select-anchor) { flex: 1; }
+  .subtitle-records .record-card { grid-template-columns: 34px minmax(0, 1fr) 30px; gap: 10px 12px; padding: 16px; }
+  .subtitle-records .record-symbol { width: 34px; height: 34px; }
+  .subtitle-records .record-main { grid-column: 2; grid-row: 1 / 3; }
+  .subtitle-records .record-main h3 { font-size: 13px; }
+  .subtitle-records .record-main p { gap: 3px 6px; }
+  .subtitle-records .state-pill { grid-column: 2; grid-row: 3; justify-self: start; margin-top: 2px; }
+  .subtitle-records .record-card > .icon-button { grid-column: 3; grid-row: 1 / 3; }
+}
 </style>
