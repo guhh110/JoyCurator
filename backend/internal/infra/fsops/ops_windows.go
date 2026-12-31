@@ -103,6 +103,10 @@ func (f *FS) RemoveOwned(name, identity string) error {
 	return errors.New("Windows 暂不支持安全撤销")
 }
 
+func (f *FS) RemoveEmptyParents(name, boundary string) error {
+	return errors.New("Windows 暂不支持清理空目录")
+}
+
 func (f *FS) IsolateOwned(name, hold, identity string) error {
 	return errors.New("Windows 暂不支持安全隔离")
 }

@@ -10,6 +10,9 @@ import (
 	"testing"
 
 	"joycurator/internal/infra/fsops"
+	"joycurator/internal/matching"
+	"joycurator/internal/model"
+	"joycurator/internal/trace"
 )
 
 type cancelAfterPartialCopy struct {
@@ -123,6 +126,86 @@ func TestModesAndUndo(t *testing.T) {
 		})
 	}
 }
+
+func TestOrganizeCleansEmptySourceDirectories(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		mode        string
+		kind        string
+		crossDevice bool
+		remaining   string
+	}{
+		{name: "move", mode: "move", kind: "video"},
+		{name: "cross-device move", mode: "move", kind: "video", crossDevice: true},
+		{name: "subtitle move", mode: "move", kind: "subtitle"},
+		{name: "nonempty source", mode: "move", kind: "video", remaining: "release/disc/notes.txt"},
+		{name: "nonempty ancestor", mode: "move", kind: "video", remaining: "release/notes.txt"},
+		{name: "copy", mode: "copy", kind: "video"},
+		{name: "hardlink", mode: "hardlink", kind: "video"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e, op, body := fixture(t, tc.mode)
+			root := filepath.Dir(op.Source)
+			boundary := filepath.Join(root, "inbox")
+			parent := filepath.Join(boundary, "release")
+			dir := filepath.Join(parent, "disc")
+			if err := os.MkdirAll(dir, 0755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Rename(op.Source, filepath.Join(dir, "source.mkv")); err != nil {
+				t.Fatal(err)
+			}
+			op.Source, op.Kind = filepath.Join(dir, "source.mkv"), tc.kind
+			if tc.crossDevice {
+				e.FS.DeviceOf = func(os.FileInfo) uint64 { return ^uint64(0) }
+			}
+			if tc.remaining != "" {
+				if err := os.WriteFile(filepath.Join(boundary, tc.remaining), []byte("keep"), 0644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			run := Run{ID: "cleanup", Purpose: "organize", Ops: []Work{{Operation: *op}}}
+			store := &memoryRuns{items: map[string]Run{run.ID: run}}
+			service := &Service{access: e.FS, coordinator: NewCoordinator(), store: store,
+				settings: fixedSettings{model.Settings{SourceRoot: boundary}},
+				factory:  func(model.Settings, *trace.Recorder) (matching.Provider, error) { return noCatalog{}, nil },
+				runner:   func(func(context.Context, string) ([]byte, error)) Runner { return e },
+			}
+			if result := service.work(context.Background(), run); result.State != "completed" {
+				t.Fatal(result.Error)
+			}
+			completed, err := store.Run(run.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			*op = completed.Ops[0].Operation
+			for path, removed := range map[string]bool{
+				dir:    tc.mode == "move" && tc.remaining != "release/disc/notes.txt",
+				parent: tc.mode == "move" && tc.remaining == "",
+			} {
+				_, err := os.Stat(path)
+				if removed && !errors.Is(err, os.ErrNotExist) || !removed && err != nil {
+					t.Fatalf("directory %s: removed=%v, err=%v", path, removed, err)
+				}
+			}
+			if _, err := os.Stat(boundary); err != nil {
+				t.Fatal("cleanup removed configured source root", err)
+			}
+			if tc.remaining != "" {
+				if got, err := os.ReadFile(filepath.Join(boundary, tc.remaining)); err != nil || string(got) != "keep" {
+					t.Fatal("remaining file changed", err)
+				}
+			}
+			if err := e.Undo(context.Background(), op, func() error { return nil }); err != nil {
+				t.Fatal(err)
+			}
+			if got, err := os.ReadFile(op.Source); err != nil || !bytes.Equal(got, body) {
+				t.Fatal("undo did not restore source", err)
+			}
+		})
+	}
+}
+
 func TestNoOverwriteAndExternalChange(t *testing.T) {
 	e, op, _ := fixture(t, "copy")
 	if err := os.MkdirAll(filepath.Dir(op.Target), 0755); err != nil {

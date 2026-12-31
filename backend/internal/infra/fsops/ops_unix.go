@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"time"
 
 	"golang.org/x/sys/unix"
@@ -55,6 +56,38 @@ func (f *FS) Remove(name string) error {
 		return err
 	}
 	return p.Sync()
+}
+
+func (f *FS) RemoveEmptyParents(name, boundary string) error {
+	boundary = f.Canonical(boundary)
+	for name = f.Canonical(name); ; name = filepath.Dir(name) {
+		if name == boundary {
+			return nil
+		}
+		for _, root := range f.Roots {
+			if name == root {
+				return nil
+			}
+		}
+		p, base, err := f.parent(name)
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		err = unix.Unlinkat(int(p.Fd()), base, unix.AT_REMOVEDIR)
+		if err == nil {
+			err = p.Sync()
+		}
+		p.Close()
+		if errors.Is(err, unix.ENOTEMPTY) || errors.Is(err, unix.EEXIST) {
+			return nil
+		}
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+	}
 }
 
 // RenameOwned keeps publication anchored to verified parent directories.

@@ -193,6 +193,9 @@ func (a *Service) work(ctx context.Context, r Run) Run {
 		} else {
 			err = engine.Run(ctx, &op.Operation, save)
 		}
+		if err == nil && r.Purpose == "organize" && !r.Undo && op.Mode == "move" {
+			err = a.access.RemoveEmptyParents(filepath.Dir(op.Source), s.SourceRoot)
+		}
 		if err != nil {
 			op.Error = err.Error()
 			if r.Purpose == "organize" && (op.Kind == "video" || op.Kind == "subtitle") && op.Status != "pending" && op.Status != "completed" {
