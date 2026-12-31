@@ -26,6 +26,7 @@ const availableFiles = computed(() => files.value.filter(file => !w.fileLocked(f
 const selectedCount = computed(() => availableFiles.value.filter(file => rowByPath.value.get(file.path)?.included).length)
 const allSelected = computed(() => selectedCount.value === 0 ? false : selectedCount.value === availableFiles.value.length ? true : 'indeterminate')
 const seasonOptions = computed(() => [{value:'-1',label:'待定'}, ...seasons.value.map(value => ({value:String(value.number),label:`第 ${value.number} 季`}))])
+const batchSeasonOptions = computed(() => [{value:'-1',label:'待定'}, ...seasons.value.map(value => ({value:String(value.number),label:`第 ${value.number} 季 · 共 ${value.count} 集`}))])
 const formLocked = computed(() => locked.value || w.confirmation.stale.value)
 watch([w.directory, w.status, w.query], () => { page.value = 1; mappingOpen.value = false })
 watch(() => files.value.length, () => { page.value = Math.max(1, Math.min(page.value, Math.ceil(files.value.length / 40))) })
@@ -38,7 +39,7 @@ function openMapping(path: string) { s.samplePath.value = path; s.mode.value = '
       <template v-if="entry" #actions>
         <div class="confirm-batch-toolbar" role="group" :aria-label="`${entry.title}批量确认`">
           <template v-if="entry.type === 'tv'">
-            <Select :model-value="String(season)" label="统一季号" placeholder="选择季度" :disabled="formLocked || loading || !chosen.length || fetchingSeasons" :options="seasonOptions" @update:model-value="value => { season = Number(value); s.applySeason() }" />
+            <Select :model-value="String(season)" label="统一季号" placeholder="选择季度" :disabled="formLocked || loading || !chosen.length || fetchingSeasons" :options="batchSeasonOptions" @update:model-value="value => { season = Number(value); s.applySeason() }" />
             <Button :disabled="formLocked || loading || !chosen.length" :aria-expanded="mappingOpen" @click="mappingOpen = !mappingOpen"><SlidersHorizontal :size="14" />调整集数</Button>
             <Button v-if="s.seasonsError.value || Object.keys(s.episodeErrors.value).length" variant="ghost" :disabled="busy" @click="s.retry"><RotateCcw :size="14" />重试季集校验</Button>
           </template>
