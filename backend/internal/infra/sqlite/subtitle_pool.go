@@ -21,7 +21,7 @@ CREATE TABLE timings(resource_id TEXT NOT NULL REFERENCES resources(id) ON DELET
 
 func openSubtitlePool(dir string) (*sql.DB, error) {
 	path := filepath.Join(dir, "subtitles.db")
-	db, err := sql.Open("sqlite", path)
+	db, err := sql.Open("sqlite", path+"?_pragma=busy_timeout(5000)&_pragma=foreign_keys(1)")
 	if err != nil {
 		return nil, err
 	}
@@ -29,9 +29,6 @@ func openSubtitlePool(dir string) (*sql.DB, error) {
 	fail := func(err error) (*sql.DB, error) {
 		db.Close()
 		return nil, fmt.Errorf("字幕数据库 %s：%w", path, err)
-	}
-	if _, err = db.Exec("PRAGMA busy_timeout=5000;PRAGMA foreign_keys=ON"); err != nil {
-		return fail(err)
 	}
 	var version, tables int
 	if err = db.QueryRow("PRAGMA user_version").Scan(&version); err != nil {

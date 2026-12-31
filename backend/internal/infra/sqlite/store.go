@@ -32,15 +32,12 @@ func Open(dir string, initial model.Settings) (*Store, error) {
 		return nil, err
 	}
 	path := filepath.Join(dir, "joycurator.db")
-	db, err := sql.Open("sqlite", path)
+	db, err := sql.Open("sqlite", path+"?_pragma=busy_timeout(5000)&_pragma=foreign_keys(1)")
 	if err != nil {
 		return nil, err
 	}
 	db.SetMaxOpenConns(1)
 	fail := func(err error) (*Store, error) { db.Close(); return nil, fmt.Errorf("数据库 %s：%w", path, err) }
-	if _, err = db.Exec("PRAGMA busy_timeout=5000; PRAGMA foreign_keys=ON"); err != nil {
-		return fail(err)
-	}
 	var tables, version int
 	if err = db.QueryRow("SELECT COUNT(*) FROM sqlite_schema WHERE type='table' AND name NOT LIKE 'sqlite_%'").Scan(&tables); err != nil {
 		return fail(err)

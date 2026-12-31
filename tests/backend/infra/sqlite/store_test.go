@@ -2,8 +2,10 @@ package sqlite
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"joycurator/internal/matching"
@@ -37,6 +39,69 @@ func openStore(t testing.TB) *Store {
 	}
 	t.Cleanup(func() { store.Close() })
 	return store
+}
+
+func TestConfirmationSurvivesConnectionReplacement(t *testing.T) {
+	store := openStore(t)
+	w := matching.Workspace{Purpose: "organize", ID: "connection", State: "completed", Items: []matching.Item{{
+		File:         model.File{Path: "/source/new-show.mkv"},
+		Confirmation: &matching.Confirmation{Episodes: []int{1}},
+	}}}
+	if err := store.SaveWorkspace(&w); err != nil {
+		t.Fatal(err)
+	}
+	store.db.SetMaxIdleConns(0)
+	w.Items[0].Confirmation.Episodes = []int{2, 3}
+	if err := store.CheckpointWorkspace(&w, []int{0}); err != nil {
+		t.Fatal(err)
+	}
+	current, err := store.Workspace(w.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(current.Items[0].Confirmation.Episodes, []int{2, 3}) {
+		t.Fatal(current.Items[0].Confirmation.Episodes)
+	}
+	w.Items[0].Confirmation.Episodes = []int{4}
+	if err := store.SaveWorkspace(&w); err != nil {
+		t.Fatal(err)
+	}
+	current, err = store.Workspace(w.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(current.Items[0].Confirmation.Episodes, []int{4}) {
+		t.Fatal(current.Items[0].Confirmation.Episodes)
+	}
+	w.Items[0].Confirmation = nil
+	if err := store.CheckpointWorkspace(&w, []int{0}); err != nil {
+		t.Fatal(err)
+	}
+	var count int
+	if err := store.db.QueryRow("SELECT COUNT(*) FROM confirmation_episodes").Scan(&count); err != nil {
+		t.Fatal(err)
+	}
+	if count != 0 {
+		t.Fatal("cleared confirmation retained episodes", count)
+	}
+}
+
+func TestDatabaseOptionsApplyToNewConnections(t *testing.T) {
+	store := openStore(t)
+	for name, db := range map[string]*sql.DB{"main": store.db, "subtitles": store.subtitleDB} {
+		t.Run(name, func(t *testing.T) {
+			db.SetMaxIdleConns(0)
+			for pragma, want := range map[string]int{"foreign_keys": 1, "busy_timeout": 5000} {
+				var got int
+				if err := db.QueryRow("PRAGMA " + pragma).Scan(&got); err != nil {
+					t.Fatal(err)
+				}
+				if got != want {
+					t.Fatalf("%s=%d, want %d", pragma, got, want)
+				}
+			}
+		})
+	}
 }
 
 func TestTraceSnapshotsPaginationAndCascade(t *testing.T) {
